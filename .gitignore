@@ -1,0 +1,23 @@
+node_modules/
+.next/
+out/
+build/
+.env
+.env.local
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+.vscode/
+.idea/
+
+# FastAPI
+backend-pico/.venv/
+backend-pico/.env
+backend-pico/__pycache__/
+backend-pico/app/__pycache__/
+*.pyc
+
+# Logs
+*.log
+backend-pico/bridge.log

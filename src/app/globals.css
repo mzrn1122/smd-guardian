@@ -1,0 +1,288 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Fonts: JetBrains Mono for terminal feel, Outfit for display, Inter Tight for body
+   These are loaded via next/font in layout.tsx as CSS variables */
+
+@layer base {
+  :root {
+    /* === LIGHT MODE — clinical warmth, healthcare daylight === */
+    --background: 200 30% 98%;
+    --foreground: 200 50% 8%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 200 50% 8%;
+
+    --muted: 200 20% 94%;
+    --muted-foreground: 200 15% 40%;
+
+    --accent: 188 95% 42%;
+    --accent-foreground: 200 50% 8%;
+
+    --primary: 188 78% 38%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 200 25% 92%;
+    --secondary-foreground: 200 50% 12%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 200 25% 88%;
+    --input: 200 25% 92%;
+    --ring: 188 78% 38%;
+
+    --guardian-cyan: 184 90% 45%;
+    --guardian-deep: 200 60% 12%;
+    --guardian-glow: 184 100% 70%;
+
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    /* === DARK MODE — Guardian terminal, deep abyss with cyan vitals === */
+    --background: 200 50% 4%;
+    --foreground: 184 30% 92%;
+
+    --card: 200 45% 7%;
+    --card-foreground: 184 30% 92%;
+
+    --muted: 200 35% 11%;
+    --muted-foreground: 184 15% 60%;
+
+    --accent: 184 95% 55%;
+    --accent-foreground: 200 60% 6%;
+
+    --primary: 184 90% 55%;
+    --primary-foreground: 200 60% 6%;
+
+    --secondary: 200 30% 14%;
+    --secondary-foreground: 184 30% 92%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 200 30% 18%;
+    --input: 200 30% 14%;
+    --ring: 184 90% 55%;
+
+    --guardian-cyan: 184 95% 60%;
+    --guardian-deep: 200 60% 4%;
+    --guardian-glow: 184 100% 75%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
+  }
+
+  /* Ambient DNA/grid backdrop — visible in dark, subtle in light */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+      radial-gradient(circle at 20% 10%, hsl(var(--guardian-cyan) / 0.06), transparent 40%),
+      radial-gradient(circle at 80% 80%, hsl(var(--guardian-cyan) / 0.04), transparent 40%);
+  }
+  .dark body::before {
+    background-image:
+      radial-gradient(circle at 20% 10%, hsl(var(--guardian-cyan) / 0.12), transparent 40%),
+      radial-gradient(circle at 80% 80%, hsl(var(--guardian-cyan) / 0.08), transparent 40%),
+      linear-gradient(to bottom, transparent 0%, hsl(var(--background)) 100%);
+  }
+}
+
+@layer components {
+  /* Card surface used across dashboard */
+  .surface {
+    @apply rounded-xl border border-border/60 bg-card/80 backdrop-blur-sm;
+    box-shadow:
+      0 1px 0 hsl(var(--guardian-cyan) / 0.04) inset,
+      0 8px 24px -12px hsl(var(--guardian-deep) / 0.4);
+  }
+  .dark .surface {
+    box-shadow:
+      0 1px 0 hsl(var(--guardian-cyan) / 0.08) inset,
+      0 0 0 1px hsl(var(--guardian-cyan) / 0.02),
+      0 12px 40px -16px hsl(var(--guardian-deep) / 0.8);
+  }
+
+  /* Glowing accent badge */
+  .pulse-dot {
+    @apply relative inline-block h-2 w-2 rounded-full bg-primary;
+  }
+  .pulse-dot::after {
+    content: "";
+    @apply absolute inset-0 rounded-full bg-primary animate-ping opacity-60;
+  }
+
+  /* Mono terminal text */
+  .terminal {
+    @apply font-mono tracking-tight;
+  }
+
+  /* HUD corner brackets — wraps a card in a "targeting frame" */
+  .hud-frame {
+    position: relative;
+  }
+  .hud-frame::before,
+  .hud-frame::after {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
+    /* Neutral border tone so it blends into the card edge instead of
+       reading as a contrasting cyan accent. */
+    border-color: hsl(var(--border));
+    z-index: 1;
+    opacity: 0.5;
+    transition: opacity 0.3s ease, border-color 0.3s ease;
+  }
+  .hud-frame:hover::before,
+  .hud-frame:hover::after {
+    opacity: 0.8;
+    border-color: hsl(var(--guardian-cyan) / 0.3);
+  }
+  .hud-frame::before {
+    top: 10px;
+    left: 10px;
+    border-top: 1px solid;
+    border-left: 1px solid;
+    border-top-left-radius: 6px;
+  }
+  .hud-frame::after {
+    bottom: 10px;
+    right: 10px;
+    border-bottom: 1px solid;
+    border-right: 1px solid;
+    border-bottom-right-radius: 6px;
+  }
+
+  /* Cyan vitals glow on text */
+  .glow-text {
+    text-shadow:
+      0 0 12px hsl(var(--guardian-cyan) / 0.45),
+      0 0 32px hsl(var(--guardian-cyan) / 0.18);
+  }
+
+  /* Animated ECG/heartbeat trace */
+  .ekg-path {
+    stroke-dasharray: 1000;
+    animation: ekg-draw 3.2s linear infinite;
+    filter: drop-shadow(0 0 4px hsl(var(--guardian-cyan) / 0.7));
+  }
+  @keyframes ekg-draw {
+    0% {
+      stroke-dashoffset: 1000;
+    }
+    100% {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* Slow holographic sheen sweeping across a panel */
+  .holo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      115deg,
+      transparent 40%,
+      hsl(var(--guardian-glow) / 0.07) 50%,
+      transparent 60%
+    );
+    background-size: 250% 100%;
+    @apply animate-shimmer;
+  }
+
+  /* Animated cyan gradient text — login wordmark */
+  .aurora-text {
+    background-image: linear-gradient(
+      100deg,
+      hsl(var(--guardian-cyan)) 0%,
+      hsl(var(--guardian-glow)) 35%,
+      hsl(var(--foreground)) 50%,
+      hsl(var(--guardian-glow)) 65%,
+      hsl(var(--guardian-cyan)) 100%
+    );
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    @apply animate-aurora-shift;
+  }
+
+  /* Receding perspective floor grid for the login command deck */
+  .perspective-grid {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, #000 30%, transparent 78%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, #000 30%, transparent 78%);
+  }
+  .perspective-grid::before {
+    content: "";
+    position: absolute;
+    inset: -50% -25% -25% -25%;
+    background-image:
+      linear-gradient(hsl(var(--guardian-cyan) / 0.22) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--guardian-cyan) / 0.22) 1px, transparent 1px);
+    background-size: 48px 48px;
+    transform: perspective(520px) rotateX(62deg);
+    transform-origin: center top;
+    @apply animate-grid-flow;
+  }
+
+  /* Frosted auth card with cyan rim light */
+  .glass-panel {
+    @apply rounded-2xl border bg-card/55 backdrop-blur-2xl;
+    border-color: hsl(var(--guardian-cyan) / 0.18);
+    box-shadow:
+      0 1px 0 hsl(var(--guardian-glow) / 0.12) inset,
+      0 0 0 1px hsl(var(--guardian-cyan) / 0.05),
+      0 24px 70px -28px hsl(var(--guardian-deep) / 0.9),
+      0 0 90px -40px hsl(var(--guardian-cyan) / 0.55);
+  }
+
+  /* Decorative scan line for live cards */
+  .scan-frame {
+    position: relative;
+    overflow: hidden;
+  }
+  .scan-frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      hsl(var(--guardian-cyan) / 0.06) 50%,
+      transparent 100%
+    );
+    @apply animate-scan-line pointer-events-none;
+    height: 50%;
+  }
+}
+
+/* Smooth theme transitions */
+html {
+  color-scheme: light dark;
+}
+html.dark {
+  color-scheme: dark;
+}
+* {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}

@@ -279,10 +279,65 @@
 /* Smooth theme transitions */
 html {
   color-scheme: light dark;
+  /* Stop iOS Safari from auto-inflating text on orientation change, which
+     reads as the page being "zoomed in" on phones. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 html.dark {
   color-scheme: dark;
 }
+
+/* Mobile hardening: clip any stray horizontal overflow so phones don't render
+   the whole page zoomed-out to fit a hidden wide element. `clip` (not `hidden`)
+   is deliberate — it doesn't create a scroll container, so the sticky topbar
+   keeps working. */
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+/* Snappier interaction feedback on tap/click — 0.15s still reads as a smooth
+   theme cross-fade but no longer feels laggy when toggling states. */
 * {
-  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+/* ── Print: isolate the health report so it prints as a clean document ──
+   The report is portaled to <body> inside .print-root. We `display: none`
+   every other direct child of <body> (the app shell) so ONLY the report
+   prints — and because it's `display:none` (not `visibility:hidden`) the
+   hidden nodes take no space, so there are no blank pages and long reports
+   paginate naturally. */
+@media print {
+  /* Keep chart/stat colors when printing (browsers strip backgrounds by default). */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body > *:not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    position: static !important;
+    overflow: visible !important;
+    background: #fff !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  .print-area {
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  @page {
+    margin: 16mm;
+  }
 }

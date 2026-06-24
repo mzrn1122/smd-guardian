@@ -2,12 +2,12 @@
 
 import { useState, useTransition } from "react";
 import {
-  User, Heart, ScanFace, Cpu,
+  User, Heart, Cpu,
   Save, Loader2, MapPin, Phone,
   Briefcase, Building2, Users, Calendar,
   Ruler, Weight, Activity, Wifi, WifiOff,
   ChevronRight, ArrowLeft, HelpCircle, LogOut,
-  Mail, MessageSquare,
+  Mail, MessageSquare, QrCode, Smartphone, CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -16,10 +16,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/client";
-import { FaceIdEnrollmentCard } from "@/components/auth/face-id-enrollment-card";
 import { STATES, KLINIK_KESIHATAN } from "@/lib/klinik-kesihatan";
 
-type View = "menu" | "profile" | "patient" | "biometrics" | "device" | "support";
+type View = "menu" | "profile" | "patient" | "pair" | "support";
 
 const SECTIONS: {
   key: View;
@@ -29,8 +28,7 @@ const SECTIONS: {
 }[] = [
   { key: "profile", label: "Caregiver Information", desc: "Your name, contact details and addresses", icon: User },
   { key: "patient", label: "Patient Details", desc: "The person under your care", icon: Heart },
-  { key: "device", label: "Device", desc: "Pico 2 W dispenser status & setup", icon: Cpu },
-  { key: "biometrics", label: "Face ID", desc: "Biometric enrollment & verification", icon: ScanFace },
+  { key: "pair", label: "Pair Dispenser", desc: "Link your Guardian dispenser by QR code", icon: QrCode },
 ];
 
 const RELATIONSHIPS = [
@@ -107,8 +105,7 @@ export function SettingsTabs({
         {view === "patient" && (
           <PatientTab patient={patient} onSaved={() => router.refresh()} />
         )}
-        {view === "biometrics" && <BiometricsTab />}
-        {view === "device" && <DeviceTab device={device} />}
+        {view === "pair" && <PairDispenserTab device={device} />}
         {view === "support" && <SupportView />}
       </div>
     );
@@ -265,7 +262,7 @@ function SupportView() {
             Reporting a device issue?
           </p>
           <p className="text-xs text-muted-foreground">
-            Include your device ID (see Settings → Device) and a short
+            Include your device ID (see Settings → Pair Dispenser) and a short
             description of what happened so we can diagnose it faster.
           </p>
         </div>
@@ -527,22 +524,108 @@ function PatientTab({ patient, onSaved }: { patient: any; onSaved: () => void })
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// BIOMETRICS TAB
+// PAIR DISPENSER TAB  (simulated QR pairing)
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-function BiometricsTab() {
+function PairDispenserTab({ device }: { device: any }) {
+  const [phase, setPhase] = useState<"idle" | "scanning" | "paired">(
+    device ? "paired" : "idle",
+  );
+  const isOnline = device?.status === "online";
+  const lastHeartbeat = device?.last_heartbeat
+    ? new Date(device.last_heartbeat).toLocaleString("en-MY")
+    : "Never";
+
+  function simulateScan() {
+    setPhase("scanning");
+    // Simulation only — mimic the handshake the phone would do with the unit.
+    setTimeout(() => {
+      setPhase("paired");
+      toast.success("Dispenser paired");
+    }, 2600);
+  }
+
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <FaceIdEnrollmentCard />
+    <div className="space-y-6">
+      {/* Paired status (shows the real device if one is already linked) */}
+      {device && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 normal-case tracking-normal font-display text-base">
+              <Cpu className="h-4 w-4 text-primary" /> Paired Dispenser
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-3 p-4 rounded-lg border border-border bg-muted/30">
+              <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${isOnline ? "bg-emerald-500/10" : "bg-red-500/10"}`}>
+                {isOnline ? <Wifi className="h-5 w-5 text-emerald-500" /> : <WifiOff className="h-5 w-5 text-red-500" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm truncate">{device.device_id}</p>
+                <p className="terminal text-xs text-muted-foreground">
+                  {isOnline ? "Online" : "Offline"} • Last seen: {lastHeartbeat}
+                </p>
+              </div>
+              <span className={`text-[10px] uppercase tracking-wider px-2.5 py-1 rounded border font-semibold ${
+                isOnline
+                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+                  : "bg-red-500/10 text-red-500 border-red-500/30"
+              }`}>
+                {device.status}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* QR pairing flow */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 normal-case tracking-normal font-display text-base">
-            <ScanFace className="h-4 w-4 text-primary" /> Patient Face ID
+            <QrCode className="h-4 w-4 text-primary" />
+            {device ? "Pair a New Dispenser" : "Pair Your Dispenser"}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-5">
           <p className="text-sm text-muted-foreground">
-            Patient face recognition is handled at the device level during dose dispensing.
-            The Pico 2 W captures and verifies the patient&apos;s face before releasing medication.
+            Open the Guardian app on the dispenser and point your phone at the
+            QR code on its screen to link the two devices.
+          </p>
+
+          <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-primary/30 bg-primary/[0.03] p-6">
+            {phase === "paired" ? (
+              <>
+                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10">
+                  <CheckCircle2 className="h-10 w-10 text-emerald-500" />
+                </div>
+                <p className="text-sm font-medium">Dispenser linked to your account</p>
+              </>
+            ) : (
+              <>
+                <div className="relative h-44 w-44 overflow-hidden rounded-xl border border-border bg-white p-3">
+                  <FauxQr />
+                  {phase === "scanning" && (
+                    <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent animate-scan-line shadow-[0_0_12px_hsl(var(--guardian-cyan))]" />
+                  )}
+                </div>
+                <p className="terminal flex items-center gap-2 text-xs text-muted-foreground">
+                  <Smartphone className="h-3.5 w-3.5" />
+                  {phase === "scanning" ? "Scanning…" : "Pairing code: GRD-7F3K"}
+                </p>
+              </>
+            )}
+
+            <Button onClick={simulateScan} disabled={phase === "scanning"} className="gap-2">
+              {phase === "scanning" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <QrCode className="h-4 w-4" />
+              )}
+              {phase === "paired" ? "Pair Another" : phase === "scanning" ? "Pairing…" : "Scan to Pair"}
+            </Button>
+          </div>
+
+          <p className="terminal text-[10px] text-muted-foreground/70">
+            Demonstration flow — pairing is simulated for this build.
           </p>
         </CardContent>
       </Card>
@@ -550,105 +633,21 @@ function BiometricsTab() {
   );
 }
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// DEVICE TAB
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-function DeviceTab({ device }: { device: any }) {
-  const isOnline = device?.status === "online";
-  const lastHeartbeat = device?.last_heartbeat
-    ? new Date(device.last_heartbeat).toLocaleString("en-MY")
-    : "Never";
-
+/** A decorative QR-style block (deterministic) — purely for the pairing demo. */
+function FauxQr() {
+  const cells = Array.from({ length: 121 }, (_, i) => {
+    const r = Math.floor(i / 11);
+    const c = i % 11;
+    const finder =
+      (r < 3 && c < 3) || (r < 3 && c > 7) || (r > 7 && c < 3); // corner eyes
+    const on = finder || (r * 7 + c * 13 + r * c) % 3 === 0;
+    return on;
+  });
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 normal-case tracking-normal font-display text-base">
-            <Cpu className="h-4 w-4 text-primary" /> Pico 2 W Status
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {device ? (
-            <>
-              <div className="flex items-center gap-3 p-4 rounded-lg border border-border bg-muted/30">
-                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${isOnline ? "bg-emerald-500/10" : "bg-red-500/10"}`}>
-                  {isOnline ? <Wifi className="h-5 w-5 text-emerald-500" /> : <WifiOff className="h-5 w-5 text-red-500" />}
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium text-sm">{device.device_id}</p>
-                  <p className="terminal text-xs text-muted-foreground">
-                    {isOnline ? "Online" : "Offline"} • Last seen: {lastHeartbeat}
-                  </p>
-                </div>
-                <span className={`text-[10px] uppercase tracking-wider px-2.5 py-1 rounded border font-semibold ${
-                  isOnline
-                    ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
-                    : "bg-red-500/10 text-red-500 border-red-500/30"
-                }`}>
-                  {device.status}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                <InfoCell label="Firmware" value={device.firmware_version ?? "—"} />
-                <InfoCell label="RSSI" value={device.rssi ? `${device.rssi} dBm` : "—"} />
-                <InfoCell label="Battery" value={device.battery ? `${device.battery}%` : "—"} />
-                <InfoCell label="Uptime" value={device.uptime_seconds ? `${Math.round(device.uptime_seconds / 60)}m` : "—"} />
-              </div>
-            </>
-          ) : (
-            <div className="p-6 rounded-lg border border-dashed border-border text-center space-y-3">
-              <Cpu className="h-8 w-8 text-muted-foreground mx-auto" />
-              <p className="text-sm text-muted-foreground">No device paired yet</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Setup guide */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 normal-case tracking-normal font-display text-base">
-            How to Connect (Thonny)
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ol className="space-y-3 text-sm text-muted-foreground">
-            <li className="flex gap-3">
-              <span className="h-6 w-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">1</span>
-              Flash <strong>MicroPython</strong> onto your Pico 2 W
-            </li>
-            <li className="flex gap-3">
-              <span className="h-6 w-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">2</span>
-              Open <strong>Thonny</strong> → set interpreter to &quot;MicroPython (Raspberry Pi Pico)&quot;
-            </li>
-            <li className="flex gap-3">
-              <span className="h-6 w-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">3</span>
-              Edit <code className="terminal text-xs bg-muted px-1.5 py-0.5 rounded">backend-pico/firmware/main.py</code> — set your WiFi SSID, password, and laptop IP
-            </li>
-            <li className="flex gap-3">
-              <span className="h-6 w-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">4</span>
-              Upload <code className="terminal text-xs bg-muted px-1.5 py-0.5 rounded">main.py</code> to the Pico via Thonny
-            </li>
-            <li className="flex gap-3">
-              <span className="h-6 w-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">5</span>
-              Run the FastAPI bridge: <code className="terminal text-xs bg-muted px-1.5 py-0.5 rounded">uvicorn backend-pico.app.main:app</code>
-            </li>
-            <li className="flex gap-3">
-              <span className="h-6 w-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">6</span>
-              The Pico sends heartbeats every 30s → this dashboard updates automatically
-            </li>
-          </ol>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function InfoCell({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="p-3 rounded-lg bg-muted/30 border border-border">
-      <p className="terminal text-[9px] uppercase tracking-[0.22em] text-muted-foreground mb-0.5">{label}</p>
-      <p className="terminal text-sm font-semibold">{value}</p>
+    <div className="grid h-full w-full grid-cols-11 gap-px">
+      {cells.map((on, i) => (
+        <div key={i} className={on ? "bg-black" : "bg-transparent"} />
+      ))}
     </div>
   );
 }

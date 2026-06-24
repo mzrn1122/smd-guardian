@@ -5,8 +5,9 @@ import { UpcomingDosesList } from "@/components/dashboard/upcoming-doses-list";
 import { AdherenceCalendar } from "@/components/dashboard/adherence-calendar";
 import { UpcomingAppointments } from "@/components/dashboard/upcoming-appointments";
 import { CareTip } from "@/components/dashboard/care-tip";
+import { MicroLearning, type Concern } from "@/components/dashboard/micro-learning";
 import { SectionHeading } from "@/components/dashboard/section-heading";
-import { FaceIdEnrollmentPrompt } from "@/components/auth/face-id-enrollment-prompt";
+import { WelcomeTour } from "@/components/dashboard/welcome-tour";
 import { LiveRefresh } from "@/components/dashboard/live-refresh";
 
 export const dynamic = "force-dynamic";
@@ -272,10 +273,21 @@ export default async function DashboardPage() {
     neutral: "bg-muted-foreground",
   }[attention.tone];
 
+  // Drives the tailored microlearning card: surface (and escalate) a 30-second
+  // guide when the telemetry suggests a flare is more likely.
+  const concern: Concern =
+    overdueCount > 0
+      ? "missed"
+      : patient && !deviceOnline
+        ? "offline"
+        : status === "critical" || status === "warning"
+          ? "low_adherence"
+          : null;
+
   return (
     <>
       <div className="space-y-6 animate-fade-up">
-        <LiveRefresh intervalMs={15_000} />
+        <LiveRefresh intervalMs={8_000} />
 
         {/* ── Orientation bar — read this first: who, when, and what (if
             anything) needs attention. Calm by design so the colored verdict
@@ -349,6 +361,10 @@ export default async function DashboardPage() {
               <UpcomingAppointments patientId={patient?.id} />
             </section>
             <section className="space-y-3">
+              <SectionHeading title="Care Guide" hint="tailored" />
+              <MicroLearning condition={patientCondition} concern={concern} />
+            </section>
+            <section className="space-y-3">
               <SectionHeading title="Care Note" />
               <CareTip />
             </section>
@@ -356,8 +372,8 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {/* First-time Face ID enrollment prompt */}
-      <FaceIdEnrollmentPrompt />
+      {/* First-time guided welcome tour */}
+      <WelcomeTour />
     </>
   );
 }

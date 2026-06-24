@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SMD Guardian — FYP Poster (A0)</title>
+<style>
+  @page { size: 841mm 1189mm; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root{
+    --navy:#06283D;
+    --teal:#1B7B8C;
+    --cyan:#17C3CE;
+    --mint:#E8FBFC;
+    --ink:#10242E;
+    --grey:#4A5C66;
+    --accent:#FF8C42;
+    --sdg3:#4C9F38;
+    --sdg9:#FD6925;
+    --card:#FFFFFF;
+    --line:#D8E6EA;
+  }
+
+  html,body{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body{
+    font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;
+    color:var(--ink);
+    background:#fff;
+  }
+
+  .poster{
+    width:841mm; height:1189mm; overflow:hidden;
+    padding:17mm 19mm 12mm;
+    display:flex; flex-direction:column;
+    background:
+      radial-gradient(1200px 600px at 90% -5%, rgba(23,195,206,.10), transparent 60%),
+      radial-gradient(1000px 500px at -5% 18%, rgba(255,140,66,.08), transparent 60%),
+      #F7FCFD;
+  }
+
+  /* ---------- HEADER ---------- */
+  .header{
+    position:relative;
+    background:linear-gradient(125deg,var(--navy) 0%,var(--teal) 70%,var(--cyan) 130%);
+    color:#fff; border-radius:14mm;
+    padding:12mm 16mm; overflow:hidden;
+    box-shadow:0 6mm 14mm rgba(6,40,61,.28);
+  }
+  .header::after{
+    content:""; position:absolute; right:-40mm; top:-60mm;
+    width:220mm; height:220mm; border-radius:50%;
+    background:radial-gradient(circle at center, rgba(255,255,255,.10), transparent 62%);
+  }
+  .eyebrow{
+    display:inline-block; letter-spacing:3px; font-weight:700;
+    font-size:20pt; text-transform:uppercase;
+    background:rgba(255,255,255,.16); padding:5mm 9mm; border-radius:30mm;
+    border:1px solid rgba(255,255,255,.35);
+  }
+  .title{ font-size:90pt; font-weight:800; line-height:.98; margin-top:7mm; letter-spacing:-1px; }
+  .title .g{ color:#9BF3F8; }
+  .subtitle{ font-size:31pt; font-weight:400; margin-top:5mm; color:#E5FBFC; max-width:560mm; }
+  .authors{
+    margin-top:7mm; display:flex; gap:14mm; flex-wrap:wrap;
+    font-size:20pt; color:#EAFEFF;
+  }
+  .authors b{ color:#fff; font-weight:700; display:block; font-size:24pt; }
+  .authors .lbl{ font-size:16pt; letter-spacing:2px; text-transform:uppercase; color:#9BF3F8; }
+
+  /* ---------- GRID ---------- */
+  .grid{
+    margin-top:9mm; flex:1;
+    display:grid; grid-template-columns:1fr 1fr; gap:8mm;
+    grid-auto-rows:min-content;
+  }
+  .span2{ grid-column:1 / -1; }
+
+  .card{
+    background:var(--card); border-radius:10mm;
+    padding:8mm 10mm; border:1px solid var(--line);
+    box-shadow:0 3mm 8mm rgba(6,40,61,.08);
+  }
+  .card h2{
+    font-size:29pt; color:var(--navy); font-weight:800;
+    display:flex; align-items:center; gap:6mm; margin-bottom:5mm;
+    padding-bottom:4mm; border-bottom:3px solid var(--mint);
+  }
+  .card h2 .ic{
+    width:18mm; height:18mm; border-radius:6mm; flex:0 0 auto;
+    display:flex; align-items:center; justify-content:center; font-size:30pt;
+    background:linear-gradient(135deg,var(--cyan),var(--teal)); color:#fff;
+  }
+  .card p, .card li{ font-size:21pt; line-height:1.34; color:var(--grey); }
+  .card strong{ color:var(--ink); }
+  .card ul{ list-style:none; }
+  .card li{ position:relative; padding-left:11mm; margin-bottom:3.5mm; }
+  .card li::before{
+    content:""; position:absolute; left:0; top:9pt;
+    width:6mm; height:6mm; border-radius:50%;
+    background:linear-gradient(135deg,var(--cyan),var(--accent));
+  }
+
+  /* ---------- SDG PANEL ---------- */
+  .sdg{ background:linear-gradient(160deg,#06283D,#0E4A57); color:#fff; border:none; }
+  .sdg h2{ color:#fff; border-bottom-color:rgba(255,255,255,.18); }
+  .sdg h2 .ic{ background:rgba(255,255,255,.16); }
+  .sdg p{ color:#D6F2F5; }
+  .sdg-badges{ display:flex; gap:8mm; margin-top:6mm; }
+  .badge{
+    flex:1; border-radius:8mm; padding:8mm; color:#fff;
+    box-shadow:0 3mm 7mm rgba(0,0,0,.25);
+  }
+  .badge .n{ font-size:46pt; font-weight:800; line-height:1; }
+  .badge .t{ font-size:19pt; font-weight:700; margin-top:3mm; }
+  .b3{ background:var(--sdg3); }
+  .b9{ background:var(--sdg9); }
+
+  /* ---------- TECH CHIPS ---------- */
+  .stack-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:7mm; }
+  .chip{
+    background:var(--mint); border:1px solid var(--line); border-radius:7mm;
+    padding:7mm 6mm; text-align:center;
+  }
+  .chip .e{ font-size:34pt; display:block; }
+  .chip .k{ font-size:18pt; font-weight:700; color:var(--navy); margin-top:3mm; letter-spacing:1px; text-transform:uppercase; }
+  .chip .v{ font-size:21pt; color:var(--grey); margin-top:2mm; }
+
+  /* ---------- ARCHITECTURE FLOW ---------- */
+  .flow{
+    display:flex; align-items:stretch; gap:0; margin:6mm 0 9mm; flex-wrap:nowrap;
+  }
+  .node{
+    flex:1; text-align:center; background:var(--mint);
+    border:2px solid var(--line); border-radius:8mm; padding:7mm 4mm;
+  }
+  .node .e{ font-size:38pt; }
+  .node .k{ font-size:20pt; font-weight:800; color:var(--navy); margin-top:3mm; }
+  .node .s{ font-size:16pt; color:var(--teal); margin-top:2mm; font-weight:700; }
+  .arrow{
+    align-self:center; font-size:40pt; color:var(--accent); padding:0 4mm; font-weight:800;
+  }
+  .layers{ display:grid; grid-template-columns:1fr 1fr; gap:5mm; margin-top:4mm; }
+  .layer{
+    display:flex; align-items:center; gap:6mm;
+    background:#fff; border:1px solid var(--line); border-left:8mm solid var(--cyan);
+    border-radius:5mm; padding:5mm 7mm;
+  }
+  .layer .lv{ font-size:20pt; font-weight:800; color:#fff; background:var(--teal); border-radius:4mm; padding:2mm 5mm; }
+  .layer .tx{ font-size:20pt; color:var(--grey); }
+  .layer .tx b{ color:var(--ink); }
+
+  /* ---------- RESULTS ---------- */
+  .metrics{ display:grid; grid-template-columns:repeat(4,1fr); gap:8mm; margin-bottom:7mm; }
+  .metric{ text-align:center; background:linear-gradient(160deg,#fff,#EFFafc); border:1px solid var(--line); border-radius:8mm; padding:8mm 4mm; }
+  .metric .big{ font-size:50pt; font-weight:800; color:var(--teal); line-height:1; }
+  .metric .lab{ font-size:18pt; color:var(--grey); margin-top:4mm; }
+
+  .pill-row{ display:flex; gap:5mm; margin-top:2mm; flex-wrap:wrap; }
+  .tag{ background:var(--navy); color:#fff; font-size:18pt; font-weight:700; padding:3mm 7mm; border-radius:30mm; }
+  .tag.alt{ background:var(--accent); }
+
+  /* ---------- FOOTER ---------- */
+  .footer{
+    margin-top:8mm; display:flex; justify-content:space-between; align-items:center;
+    font-size:19pt; color:var(--grey); border-top:2px solid var(--line); padding-top:5mm;
+  }
+  .footer b{ color:var(--navy); }
+</style>
+</head>
+<body>
+<div class="poster">
+
+  <!-- HEADER -->
+  <header class="header">
+    <span class="eyebrow">Final Year Project · IoT &amp; Healthcare</span>
+    <div class="title">SMD <span class="g">Guardian</span></div>
+    <div class="subtitle">A Standalone IoT Smart Medicine Dispenser with Multi-Sensor Dose Verification &amp; Real-Time Remote Monitoring</div>
+    <div class="authors">
+      <div><span class="lbl">Student</span><b>[Your Name]</b>Matric: [2002486]</div>
+      <div><span class="lbl">Supervisor</span><b>[Supervisor Name]</b></div>
+      <div><span class="lbl">Faculty</span><b>[Faculty / University]</b></div>
+      <div><span class="lbl">Session</span><b>2025 / 2026</b></div>
+    </div>
+  </header>
+
+  <div class="grid">
+
+    <!-- ABSTRACT / INTRODUCTION -->
+    <section class="card">
+      <h2><span class="ic">📝</span> Abstract &amp; Introduction</h2>
+      <p>Medication non-adherence is a global health crisis — nearly <strong>50% of patients</strong> with chronic conditions do not take their medicine correctly, causing avoidable hospitalisations, complications, and billions in healthcare cost. Existing pill boxes are <strong>passive</strong>: they cannot confirm whether the right person actually took the right dose.</p>
+      <p style="margin-top:6mm"><strong>SMD Guardian</strong> is an autonomous IoT dispenser that releases the correct dose at the scheduled time, <strong>verifies the patient and the intake</strong> through several sensors, and reports adherence to caregivers live on a web dashboard — running <strong>fully standalone</strong> on industry-standard MQTT, with no computer attached.</p>
+    </section>
+
+    <!-- SDG -->
+    <section class="card sdg">
+      <h2><span class="ic">🌍</span> Sustainable Dev. Goals</h2>
+      <p>The project directly advances:</p>
+      <div class="sdg-badges">
+        <div class="badge b3"><div class="n">3</div><div class="t">Good Health &amp; Well-being</div></div>
+        <div class="badge b9"><div class="n">9</div><div class="t">Industry, Innovation &amp; Infrastructure</div></div>
+      </div>
+      <p style="margin-top:7mm"><strong style="color:#fff">SDG&nbsp;3</strong> — safer medication adherence for the elderly &amp; chronically ill. &nbsp;<strong style="color:#fff">SDG&nbsp;9</strong> — applied IoT innovation using a scalable, modern cloud architecture.</p>
+    </section>
+
+    <!-- OBJECTIVES -->
+    <section class="card">
+      <h2><span class="ic">🎯</span> Objectives</h2>
+      <ul>
+        <li>Automate <strong>scheduled dispensing</strong> of the correct medication dose.</li>
+        <li>Verify <strong>patient identity</strong> and <strong>confirm actual intake</strong> with multiple sensors.</li>
+        <li>Provide caregivers with <strong>real-time remote monitoring</strong> of adherence.</li>
+        <li>Deliver a <strong>fully standalone, cloud-connected</strong> device — no laptop required.</li>
+      </ul>
+    </section>
+
+    <!-- METHODOLOGY -->
+    <section class="card">
+      <h2><span class="ic">🧪</span> Methodology</h2>
+      <ul>
+        <li><strong>Hardware integration</strong> — Pico 2&nbsp;W wired to AI camera, load cell, IR, ultrasonic, RTC &amp; carousel.</li>
+        <li><strong>Autonomous firmware</strong> — a schedule-driven state machine decides when to dispense.</li>
+        <li><strong>Multi-layer verification</strong> — face → pill-drop → cup-lift → motion → return.</li>
+        <li><strong>Cloud pipeline</strong> — MQTT pub/sub → bridge worker → database → dashboard.</li>
+        <li><strong>Iterative testing</strong> — bench calibration &amp; full end-to-end validation.</li>
+      </ul>
+    </section>
+
+    <!-- TECHNOLOGY STACK -->
+    <section class="card span2">
+      <h2><span class="ic">🧰</span> Technology Stack</h2>
+      <div class="stack-grid">
+        <div class="chip"><span class="e">🔌</span><div class="k">MCU</div><div class="v">Raspberry Pi Pico 2 W</div></div>
+        <div class="chip"><span class="e">👁️</span><div class="k">AI Vision</div><div class="v">HuskyLens (Face + Tracking)</div></div>
+        <div class="chip"><span class="e">⚖️</span><div class="k">Sensors</div><div class="v">HX711 Load Cell · IR · Ultrasonic</div></div>
+        <div class="chip"><span class="e">⚙️</span><div class="k">Actuator</div><div class="v">28BYJ-48 Stepper · 31-slot Carousel</div></div>
+        <div class="chip"><span class="e">🐍</span><div class="k">Firmware</div><div class="v">MicroPython</div></div>
+        <div class="chip"><span class="e">📡</span><div class="k">Messaging</div><div class="v">MQTT / TLS · HiveMQ Cloud</div></div>
+        <div class="chip"><span class="e">🔁</span><div class="k">Bridge</div><div class="v">Python (paho-mqtt) · Railway</div></div>
+        <div class="chip"><span class="e">🗄️</span><div class="k">Database</div><div class="v">Supabase (PostgreSQL)</div></div>
+        <div class="chip"><span class="e">🖥️</span><div class="k">Dashboard</div><div class="v">Next.js / React · Vercel</div></div>
+        <div class="chip"><span class="e">🕐</span><div class="k">Timekeeping</div><div class="v">DS3231 RTC + NTP</div></div>
+        <div class="chip"><span class="e">🔐</span><div class="k">Security</div><div class="v">TLS 8883 · Credentialed</div></div>
+        <div class="chip"><span class="e">📺</span><div class="k">Interface</div><div class="v">20×4 LCD · Buzzer</div></div>
+      </div>
+    </section>
+
+    <!-- SYSTEM ARCHITECTURE / FLOW -->
+    <section class="card span2">
+      <h2><span class="ic">🗺️</span> System Architecture &amp; Flow</h2>
+      <div class="flow">
+        <div class="node"><span class="e">💊</span><div class="k">Pico 2 W</div><div class="s">Device + Sensors</div></div>
+        <div class="arrow">▶</div>
+        <div class="node"><span class="e">📡</span><div class="k">HiveMQ</div><div class="s">MQTT / TLS</div></div>
+        <div class="arrow">▶</div>
+        <div class="node"><span class="e">🔁</span><div class="k">Railway</div><div class="s">Bridge Worker</div></div>
+        <div class="arrow">▶</div>
+        <div class="node"><span class="e">🗄️</span><div class="k">Supabase</div><div class="s">Database</div></div>
+        <div class="arrow">▶</div>
+        <div class="node"><span class="e">🖥️</span><div class="k">Vercel</div><div class="s">Dashboard</div></div>
+        <div class="arrow">▶</div>
+        <div class="node"><span class="e">📱</span><div class="k">Caregiver</div><div class="s">Smartphone</div></div>
+      </div>
+      <p style="font-size:21pt;color:var(--grey)"><strong>Device speaks MQTT at the edge; the cloud speaks HTTPS to the database.</strong> Schedules are <em>pushed</em> down (retained); dose results flow back up in real time.</p>
+      <div class="layers">
+        <div class="layer"><span class="lv">L0</span><span class="tx"><b>Hardware</b> — Pico + sensors + carousel</span></div>
+        <div class="layer"><span class="lv">L1</span><span class="tx"><b>Firmware</b> — autonomous MicroPython brain</span></div>
+        <div class="layer"><span class="lv">L2</span><span class="tx"><b>Transport</b> — Wi-Fi + MQTT over TLS</span></div>
+        <div class="layer"><span class="lv">L3</span><span class="tx"><b>Broker</b> — HiveMQ Cloud (pub/sub)</span></div>
+        <div class="layer"><span class="lv">L4</span><span class="tx"><b>Bridge</b> — MQTT⇄Supabase worker (Railway)</span></div>
+        <div class="layer"><span class="lv">L5</span><span class="tx"><b>Data</b> — Supabase PostgreSQL</span></div>
+        <div class="layer"><span class="lv">L6</span><span class="tx"><b>Dashboard</b> — Next.js on Vercel</span></div>
+        <div class="layer"><span class="lv">L7</span><span class="tx"><b>User</b> — caregiver on a phone</span></div>
+      </div>
+    </section>
+
+    <!-- RESULTS & DEMONSTRATION -->
+    <section class="card span2">
+      <h2><span class="ic">📊</span> Results &amp; Demonstration</h2>
+      <div class="metrics">
+        <div class="metric"><div class="big">4×</div><div class="lab">Independent verification sensors per dose</div></div>
+        <div class="metric"><div class="big">31</div><div class="lab">Drift-free carousel compartments</div></div>
+        <div class="metric"><div class="big">&lt;1s</div><div class="lab">Real-time cloud command latency</div></div>
+        <div class="metric"><div class="big">0</div><div class="lab">Laptops needed — fully standalone</div></div>
+      </div>
+      <ul>
+        <li><strong>Autonomous dispensing verified:</strong> the device dispensed at the scheduled minute and ran the full face → IR → load-cell → motion sequence, logging the dose as <strong>“taken”</strong> to the cloud — with no human trigger.</li>
+        <li><strong>Honest failure handling:</strong> an empty compartment correctly logs <strong>“missed”</strong> (no false success), with an alert raised to the dashboard.</li>
+        <li><strong>End-to-end pipeline proven:</strong> device → HiveMQ → Railway → Supabase → dashboard, updating live.</li>
+      </ul>
+      <div class="pill-row">
+        <span class="tag">✔ Face Authentication</span>
+        <span class="tag">✔ Pill-Drop Confirmed</span>
+        <span class="tag">✔ Cup Lift &amp; Return</span>
+        <span class="tag alt">✔ Live Dashboard Sync</span>
+        <span class="tag alt">✔ 100% Standalone</span>
+      </div>
+    </section>
+
+    <!-- CONCLUSION -->
+    <section class="card">
+      <h2><span class="ic">✅</span> Conclusion</h2>
+      <p>SMD Guardian delivers a <strong>complete, standalone IoT medication-management system</strong> that raises adherence through three pillars: <strong>automation</strong> (right dose, right time), <strong>verification</strong> (multi-sensor proof of intake), and <strong>remote monitoring</strong> (live caregiver dashboard). Its modern MQTT pub/sub architecture mirrors real industrial IoT platforms, making it reliable, low-latency, and scalable.</p>
+    </section>
+
+    <!-- FUTURE WORK -->
+    <section class="card">
+      <h2><span class="ic">🚀</span> Future Work</h2>
+      <ul>
+        <li><strong>Caregiver alerts</strong> — SMS / push on missed doses.</li>
+        <li><strong>Full portability</strong> — battery + solar power.</li>
+        <li><strong>Fleet scale</strong> — multi-patient, multi-device management.</li>
+        <li><strong>Predictive adherence</strong> — ML on dose history.</li>
+        <li><strong>Hardened security</strong> — certificate-pinned TLS.</li>
+      </ul>
+    </section>
+
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer">
+    <div><b>SMD Guardian</b> · Smart Medicine Dispenser · IoT for Healthcare</div>
+    <div>Architecture: Pico 2 W → HiveMQ → Railway → Supabase → Vercel</div>
+    <div><b>SDG 3</b> &amp; <b>SDG 9</b></div>
+  </div>
+
+</div>
+</body>
+</html>

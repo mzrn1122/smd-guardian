@@ -7,6 +7,8 @@ export interface KlinikKesihatan {
   name: string;
   district: string;
   state: string;
+  lat?: number;
+  lng?: number;
 }
 
 export const KLINIK_KESIHATAN: KlinikKesihatan[] = [
@@ -147,4 +149,115 @@ export function filterKlinikByAddress(address: string): KlinikKesihatan[] {
       lower.includes(k.state.toLowerCase()) ||
       lower.includes(k.district.toLowerCase()),
   );
+}
+
+// ── Geolocation support ──────────────────────────────────────────────────
+// Exact-ish coordinates for the Klang Valley clinics (most relevant for a live
+// demo); every other clinic falls back to its state centroid, so distance
+// sorting is always meaningful even without per-clinic GPS data.
+const KLINIK_COORDS: Record<string, { lat: number; lng: number }> = {
+  "Klinik Kesihatan Cheras": { lat: 3.1077, lng: 101.7351 },
+  "Klinik Kesihatan Setapak": { lat: 3.1979, lng: 101.7256 },
+  "Klinik Kesihatan Jalan Masjid India": { lat: 3.1568, lng: 101.6975 },
+  "Klinik Kesihatan Kepong": { lat: 3.2128, lng: 101.636 },
+  "Klinik Kesihatan Bandar Tun Razak": { lat: 3.093, lng: 101.717 },
+  "Klinik Kesihatan Putrajaya Presint 9": { lat: 2.93, lng: 101.676 },
+  "Klinik Kesihatan Putrajaya Presint 18": { lat: 2.945, lng: 101.705 },
+  "Klinik Kesihatan Shah Alam": { lat: 3.073, lng: 101.518 },
+  "Klinik Kesihatan Kelana Jaya": { lat: 3.101, lng: 101.599 },
+  "Klinik Kesihatan Bandar Baru Bangi": { lat: 2.97, lng: 101.76 },
+  "Klinik Kesihatan Kajang": { lat: 2.993, lng: 101.79 },
+  "Klinik Kesihatan Klang": { lat: 3.044, lng: 101.445 },
+  "Klinik Kesihatan Subang Jaya": { lat: 3.057, lng: 101.586 },
+  "Klinik Kesihatan Rawang": { lat: 3.321, lng: 101.576 },
+  "Klinik Kesihatan Seri Kembangan": { lat: 3.025, lng: 101.708 },
+  "Klinik Kesihatan Dengkil": { lat: 2.854, lng: 101.67 },
+  "Klinik Kesihatan Cyberjaya": { lat: 2.922, lng: 101.65 },
+};
+
+const STATE_CENTROIDS: Record<string, { lat: number; lng: number }> = {
+  Johor: { lat: 1.4927, lng: 103.7414 },
+  Kedah: { lat: 6.1184, lng: 100.3685 },
+  Kelantan: { lat: 6.1254, lng: 102.2386 },
+  Melaka: { lat: 2.1896, lng: 102.2501 },
+  "Negeri Sembilan": { lat: 2.7258, lng: 101.9424 },
+  Pahang: { lat: 3.8077, lng: 103.326 },
+  Perak: { lat: 4.5975, lng: 101.0901 },
+  Perlis: { lat: 6.4414, lng: 100.1986 },
+  "Pulau Pinang": { lat: 5.4164, lng: 100.3327 },
+  Sabah: { lat: 5.9804, lng: 116.0735 },
+  Sarawak: { lat: 1.5533, lng: 110.3592 },
+  Selangor: { lat: 3.0738, lng: 101.5183 },
+  Terengganu: { lat: 5.3302, lng: 103.1408 },
+  "W.P. Kuala Lumpur": { lat: 3.139, lng: 101.6869 },
+  "W.P. Putrajaya": { lat: 2.9264, lng: 101.6964 },
+  "W.P. Labuan": { lat: 5.2831, lng: 115.2308 },
+};
+
+/** Best-known coordinates for a clinic (explicit -> override map -> state centroid). */
+export function klinikCoords(k: KlinikKesihatan): { lat: number; lng: number } | null {
+  if (k.lat != null && k.lng != null) return { lat: k.lat, lng: k.lng };
+  return KLINIK_COORDS[k.name] ?? STATE_CENTROIDS[k.state] ?? null;
+}
+
+/** True when we already hold a precise (non-centroid) coordinate for a clinic. */
+export function hasPreciseCoords(k: KlinikKesihatan): boolean {
+  return (k.lat != null && k.lng != null) || k.name in KLINIK_COORDS;
+}
+
+/**
+ * Resolve a clinic's real-world position. If we already have a precise coord
+ * we use it; otherwise we geocode the clinic name via Nominatim so the map pin
+ * isn't stuck at the state centroid. Falls back to the centroid on any failure
+ * so the caller always gets *something* plottable.
+ */
+export async function geocodeKlinik(
+  k: KlinikKesihatan,
+  signal?: AbortSignal,
+): Promise<{ lat: number; lng: number } | null> {
+  if (hasPreciseCoords(k)) return klinikCoords(k);
+  try {
+    const q = `${k.name}, ${k.district}, ${k.state}, Malaysia`;
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+        q,
+      )}&format=json&countrycodes=my&limit=1`,
+      { headers: { Accept: "application/json" }, signal },
+    );
+    const data = (await res.json()) as { lat: string; lon: string }[];
+    if (data?.[0]) return { lat: Number(data[0].lat), lng: Number(data[0].lon) };
+  } catch {
+    /* network/abort — fall through to centroid */
+  }
+  return klinikCoords(k);
+}
+
+/** Great-circle distance between two coordinates, in kilometres. */
+export function haversineDistance(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export type KlinikWithDistance = KlinikKesihatan & { distance: number };
+
+/** All clinics sorted nearest-first relative to the given coordinates. */
+export function sortByDistance(userLat: number, userLng: number): KlinikWithDistance[] {
+  return KLINIK_KESIHATAN.map((k) => {
+    const c = klinikCoords(k);
+    const distance = c
+      ? haversineDistance(userLat, userLng, c.lat, c.lng)
+      : Number.POSITIVE_INFINITY;
+    return { ...k, distance };
+  }).sort((a, b) => a.distance - b.distance);
 }

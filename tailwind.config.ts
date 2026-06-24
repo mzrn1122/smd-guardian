@@ -106,7 +106,7 @@ const config: Config = {
       animation: {
         "pulse-glow": "pulse-glow 2.4s ease-in-out infinite",
         "scan-line": "scan-line 3s linear infinite",
-        "fade-up": "fade-up 0.5s ease-out forwards",
+        "fade-up": "fade-up 0.28s ease-out forwards",
         shimmer: "shimmer 2.5s linear infinite",
         "grid-flow": "grid-flow 3s linear infinite",
         radar: "radar 4s linear infinite",

@@ -1,27 +1,19 @@
 import { createClient } from "@/lib/supabase/server";
-import { Button } from "@/components/ui/button";
 import { LiveRefresh } from "@/components/dashboard/live-refresh";
 import { SectionHeading } from "@/components/dashboard/section-heading";
-import {
-  AdherenceRing,
-  MeterBar,
-} from "@/components/dashboard/insight-visuals";
+import { DoctorReportButton } from "@/components/dashboard/doctor-report-button";
+import { RiskGauge } from "@/components/dashboard/risk-gauge";
 import {
   CheckCircle2,
   AlertCircle,
   XCircle,
   SkipForward,
   Wrench,
-  Download,
-  Scan,
-  Activity as ActivityIcon,
   Wifi,
   WifiOff,
-  BatteryMedium,
   Cpu,
   Signal,
   PackageOpen,
-  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -49,14 +41,6 @@ interface HwError {
   occurred_at: string;
 }
 
-function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("en-MY", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-}
 function fmtDateTime(iso: string) {
   return new Date(iso).toLocaleString("en-MY", {
     month: "short",
@@ -82,9 +66,6 @@ function relative(iso: string) {
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
-}
-function pct(n: number, d: number) {
-  return d === 0 ? 0 : Math.round((n / d) * 100);
 }
 
 export default async function InsightsPage() {
@@ -160,7 +141,6 @@ export default async function InsightsPage() {
     }
   }
 
-  const timeline = events.slice(0, 15);
   const latest = events[0] ?? null;
   const heartbeatStale = device?.last_heartbeat
     ? Date.now() - new Date(device.last_heartbeat).getTime() > 120_000
@@ -170,24 +150,6 @@ export default async function InsightsPage() {
   const activeErrors = errors.filter((e) => !e.resolved);
   const lowStock =
     inventory && inventory.virtual_stock <= inventory.refill_threshold;
-
-  // ── Compliance metrics over the fetched window ──
-  const total = events.length;
-  const takenEvents = events.filter((e) => e.event === "taken");
-  const takenCount = takenEvents.length;
-  const missedCount = events.filter((e) => e.event === "missed").length;
-  const skippedCount = events.filter((e) => e.event === "skipped").length;
-  const adherence = pct(takenCount, total);
-  const onTimeCount = takenEvents.filter((e) => {
-    const delta = Math.abs(
-      new Date(e.occurred_at).getTime() -
-        new Date(e.scheduled_for).getTime(),
-    );
-    return delta <= 30 * 60_000;
-  }).length;
-  const faceRate = pct(events.filter((e) => e.verified_face).length, total);
-  const irRate = pct(events.filter((e) => e.verified_ir).length, total);
-  const loadRate = pct(events.filter((e) => e.verified_load).length, total);
 
   // ── Hero dose status ──
   const heroMap = {
@@ -234,86 +196,27 @@ export default async function InsightsPage() {
               {patient ? ` · ${patient.full_name}` : ""}
             </p>
           </div>
-          <Button asChild variant="outline" className="group gap-2">
-            <a href="/api/insights/export" download>
-              <Download className="h-4 w-4 transition-transform group-hover:translate-y-0.5" />
-              Doctor Export (30 Days)
-            </a>
-          </Button>
+          {patient && <DoctorReportButton patientId={patient.id} />}
         </div>
       </header>
 
-      {/* ── 01 · Compliance overview ── */}
-      <section className="space-y-3">
-        <SectionHeading
-          index="01"
-          title="Compliance Overview"
-          hint={`last ${total} events`}
-        />
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="surface hud-frame relative flex flex-col items-center justify-center overflow-hidden rounded-2xl p-8">
-          <AdherenceRing value={adherence} />
-          <p className="terminal mt-5 text-center text-[11px] text-muted-foreground">
-            {takenCount}/{total || 0} doses confirmed · last {total} events
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4 lg:col-span-2 lg:grid-cols-4">
-          <MetricTile
-            icon={CheckCircle2}
-            label="Taken"
-            value={takenCount}
-            tone="text-primary"
+      {/* ── 01 · Predictive risk engine ── */}
+      {patient && (
+        <section className="space-y-3">
+          <SectionHeading
+            index="01"
+            title="Predictive Risk Engine"
+            hint="ML · next dose"
           />
-          <MetricTile
-            icon={XCircle}
-            label="Missed"
-            value={missedCount}
-            tone="text-destructive"
-          />
-          <MetricTile
-            icon={SkipForward}
-            label="Skipped"
-            value={skippedCount}
-            tone="text-amber-500"
-          />
-          <MetricTile
-            icon={ShieldCheck}
-            label="On-Time"
-            value={onTimeCount}
-            tone="text-primary"
-          />
-
-          <div className="surface hud-frame col-span-2 space-y-3 rounded-xl p-5 lg:col-span-4">
-            <p className="terminal flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
-              <Scan className="h-3.5 w-3.5 text-primary" />
-              Sensor-Fusion Verification
-            </p>
-            <MeterBar
-              label="Face ID"
-              value={faceRate}
-              count={`${events.filter((e) => e.verified_face).length}/${total}`}
-            />
-            <MeterBar
-              label="IR Drop"
-              value={irRate}
-              count={`${events.filter((e) => e.verified_ir).length}/${total}`}
-            />
-            <MeterBar
-              label="Load Cell"
-              value={loadRate}
-              count={`${events.filter((e) => e.verified_load).length}/${total}`}
-            />
-          </div>
-        </div>
-      </div>
-      </section>
+          <RiskGauge patientId={patient.id} />
+        </section>
+      )}
 
       {/* ── 02 · Device telemetry strip ── */}
       <section className="space-y-3">
         <SectionHeading index="02" title="Device Telemetry" />
       <div className="surface hud-frame rounded-2xl p-5">
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Telemetry
             icon={online ? Wifi : WifiOff}
             label="Connection"
@@ -324,18 +227,6 @@ export default async function InsightsPage() {
                 ? `Seen ${relative(device.last_heartbeat)}`
                 : "Awaiting pairing"
             }
-          />
-          <Telemetry
-            icon={BatteryMedium}
-            label="Battery"
-            value={device?.battery != null ? `${device.battery}%` : "—"}
-            tone={
-              device?.battery != null && device.battery < 20
-                ? "text-destructive"
-                : "text-foreground"
-            }
-            sub="Dispenser unit"
-            bar={device?.battery ?? null}
           />
           <Telemetry
             icon={Signal}
@@ -506,131 +397,6 @@ export default async function InsightsPage() {
       </div>
       </section>
 
-      {/* ── 04 · Activity log ── */}
-      <section className="space-y-3">
-        <SectionHeading index="04" title="Activity Log" hint="latest 15" />
-      <div className="surface hud-frame rounded-2xl">
-        <div className="flex items-center justify-between p-6 pb-3">
-          <span className="flex items-center gap-2 font-display text-base font-semibold">
-            <ActivityIcon className="h-4 w-4 text-primary" />
-            Live Activity Timeline
-          </span>
-          <span className="terminal flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <span
-              className={
-                online
-                  ? "pulse-dot"
-                  : "inline-block h-2 w-2 rounded-full bg-muted-foreground"
-              }
-            />
-            {online ? "Streaming" : "Last known"}
-          </span>
-        </div>
-        <div className="p-6 pt-0">
-          {timeline.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">
-              No device activity recorded yet.
-            </p>
-          ) : (
-            <div className="relative space-y-3 pl-6 before:absolute before:bottom-2 before:left-2 before:top-2 before:w-px before:bg-gradient-to-b before:from-primary/40 before:via-border before:to-transparent">
-              {timeline.map((evt) => {
-                const isTaken = evt.event === "taken";
-                const title =
-                  evt.event === "taken"
-                    ? "Dose Confirmed"
-                    : evt.event === "missed"
-                      ? "Dose Missed"
-                      : "Dose Skipped";
-                const checks = [
-                  evt.verified_face && "Face ID",
-                  evt.verified_ir && "IR drop",
-                  evt.verified_load && "Load cell",
-                ].filter(Boolean);
-                const detail =
-                  checks.length > 0
-                    ? `Verified via ${checks.join(", ")}${
-                        evt.confidence != null
-                          ? ` · ${Math.round(evt.confidence * 100)}% confidence`
-                          : ""
-                      }.`
-                    : evt.event === "missed"
-                      ? "No dispense detected within the scheduled window."
-                      : "Manually skipped at the dispenser.";
-                const medName = evt.medication_id
-                  ? medNames[evt.medication_id]
-                  : null;
-                return (
-                  <div key={evt.id} className="group relative">
-                    <span
-                      className={`absolute -left-[18px] top-3 h-3 w-3 rounded-full border-2 bg-card ${
-                        isTaken
-                          ? "border-primary shadow-[0_0_8px_hsl(var(--guardian-cyan))]"
-                          : evt.event === "missed"
-                            ? "border-destructive"
-                            : "border-amber-500"
-                      }`}
-                    />
-                    <div className="rounded-lg border border-border bg-muted/30 p-3 transition-colors hover:border-primary/30 hover:bg-muted/50">
-                      <div className="mb-1 flex items-center justify-between">
-                        <p
-                          className={`flex items-center gap-2 text-sm font-medium ${
-                            isTaken ? "text-primary" : ""
-                          }`}
-                        >
-                          {evt.verified_face && <Scan className="h-3 w-3" />}
-                          {title}
-                          {medName && (
-                            <span className="text-xs font-normal text-muted-foreground">
-                              · {medName}
-                            </span>
-                          )}
-                        </p>
-                        <span
-                          className="terminal text-[11px] text-muted-foreground"
-                          title={fmtDateTime(evt.occurred_at)}
-                        >
-                          {fmtTime(evt.occurred_at)}
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">{detail}</p>
-                      {evt.remaining_stock != null && (
-                        <p className="terminal mt-1 text-[10px] text-muted-foreground/70">
-                          {evt.remaining_stock} doses remaining in unit
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-      </section>
-    </div>
-  );
-}
-
-function MetricTile({
-  icon: Icon,
-  label,
-  value,
-  tone,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: number;
-  tone: string;
-}) {
-  return (
-    <div className="surface hud-frame relative overflow-hidden rounded-xl p-5">
-      <Icon className={`h-5 w-5 ${tone}`} />
-      <p className={`terminal mt-3 text-3xl font-bold ${tone}`}>
-        {String(value).padStart(2, "0")}
-      </p>
-      <p className="terminal mt-0.5 text-[9px] uppercase tracking-[0.25em] text-muted-foreground">
-        {label}
-      </p>
     </div>
   );
 }

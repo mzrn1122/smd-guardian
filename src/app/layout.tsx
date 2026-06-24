@@ -3,7 +3,7 @@ import { Inter_Tight, Outfit, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { PwaRegister } from "@/components/pwa-register";
-import { Toaster } from "sonner";
+import { AppToaster } from "@/components/app-toaster";
 
 const sans = Inter_Tight({
   subsets: ["latin"],
@@ -62,13 +62,7 @@ export default function RootLayout({
         >
           <div className="relative z-10">{children}</div>
           <PwaRegister />
-          <Toaster
-            position="top-right"
-            theme="system"
-            toastOptions={{
-              className: "surface !rounded-lg",
-            }}
-          />
+          <AppToaster />
         </ThemeProvider>
       </body>
     </html>

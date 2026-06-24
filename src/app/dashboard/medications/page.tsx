@@ -11,10 +11,13 @@ import {
   PillBottle,
   Info,
   Target,
+  Package,
+  ArrowRightCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { StatCounter } from "@/components/dashboard/stat-counter";
+import { createClient } from "@/lib/supabase/client";
 import {
   MedicationFormModal,
   type MedicationDraft,
@@ -56,6 +59,33 @@ export default function MedicationsPage() {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MedicationDraft | null>(null);
+  const [stock, setStock] = useState<number | null>(null);
+
+  // Virtual stock for the refill estimate (read straight from Supabase — the
+  // dashboard computes the same figure server-side).
+  useEffect(() => {
+    (async () => {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data: patient } = await supabase
+        .from("patients")
+        .select("id")
+        .eq("caregiver_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .single();
+      if (!patient) return;
+      const { data: inv } = await supabase
+        .from("inventory")
+        .select("virtual_stock")
+        .eq("patient_id", patient.id)
+        .single();
+      setStock(inv?.virtual_stock ?? null);
+    })();
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -123,16 +153,22 @@ export default function MedicationsPage() {
     return best;
   }, [meds]);
 
-  // Physical dispenser slot map.
-  const slots = useMemo(() => {
-    const max = Math.max(6, ...meds.map((m) => m.slot_number ?? 0));
-    const bySlot = new Map<number, Medication>();
-    for (const m of meds) if (m.slot_number != null) bySlot.set(m.slot_number, m);
-    return Array.from({ length: max }, (_, i) => ({
-      slot: i + 1,
-      med: bySlot.get(i + 1) ?? null,
-    }));
-  }, [meds]);
+  // The medication the dispenser will release next (its slot is "current").
+  const nextMed = useMemo(
+    () => meds.find((m) => m.id === nextDose?.medId) ?? null,
+    [meds, nextDose],
+  );
+
+  // Doses scheduled per day across active meds → drives the refill estimate.
+  const dailyDoses = useMemo(
+    () =>
+      meds
+        .filter((m) => m.active && m.frequency !== "as_needed")
+        .reduce((sum, m) => sum + (m.times?.length ?? 0), 0),
+    [meds],
+  );
+  const refillDays =
+    stock != null && dailyDoses > 0 ? Math.floor(stock / dailyDoses) : null;
 
   const nextLabel =
     nextDose == null
@@ -183,47 +219,43 @@ export default function MedicationsPage() {
           </HudStat>
         </div>
 
-        {/* ── Dispenser bay ── */}
-        <div className="relative mt-6">
-          <p className="terminal mb-2 text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
-            Dispenser Bay
-          </p>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {slots.map(({ slot, med }) => {
-              const live = med?.active;
-              return (
-                <div
-                  key={slot}
-                  title={med ? med.name : "Empty slot"}
-                  className={`relative flex h-16 min-w-[84px] flex-1 flex-col items-center justify-center rounded-lg border px-2 text-center transition-colors ${
-                    live
-                      ? "border-primary/50 bg-primary/5"
-                      : med
-                        ? "border-border bg-muted/30"
-                        : "border-dashed border-border/60 bg-transparent"
-                  }`}
-                >
-                  {live && (
-                    <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--guardian-cyan))]" />
-                  )}
-                  <span
-                    className={`terminal text-[10px] uppercase tracking-widest ${
-                      live ? "text-primary" : "text-muted-foreground"
-                    }`}
-                  >
-                    S{slot}
-                  </span>
-                  <span
-                    className={`mt-1 line-clamp-1 text-[11px] font-medium ${
-                      med ? "text-foreground" : "text-muted-foreground/50"
-                    }`}
-                  >
-                    {med ? med.name : "EMPTY"}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+        {/* ── Dispense status ── */}
+        <div className="relative mt-6 grid gap-3 sm:grid-cols-3">
+          {/* Current dispense slot */}
+          <DispenseCard
+            icon={Target}
+            label="Current Slot"
+            value={
+              nextMed?.slot_number != null
+                ? `Slot ${nextMed.slot_number}`
+                : "—"
+            }
+            hint={nextMed ? nextMed.name : "No medication loaded"}
+            accent
+          />
+          {/* Upcoming dispense */}
+          <DispenseCard
+            icon={ArrowRightCircle}
+            label="Upcoming Dispense"
+            value={nextDose ? nextDose.time : "—"}
+            hint={
+              nextDose
+                ? `${nextMed?.name ?? "Next dose"} · in ${nextLabel}`
+                : "Nothing scheduled"
+            }
+          />
+          {/* Refill countdown */}
+          <DispenseCard
+            icon={Package}
+            label="Refill In"
+            value={stock != null ? `${stock} doses` : "—"}
+            hint={
+              refillDays != null
+                ? `≈ ${refillDays} day${refillDays === 1 ? "" : "s"} left`
+                : "Stock unavailable"
+            }
+            warn={refillDays != null && refillDays <= 3}
+          />
         </div>
       </header>
 
@@ -398,6 +430,44 @@ function HudStat({
       </div>
       <div className="terminal mt-0.5 text-[9px] uppercase tracking-[0.25em] text-muted-foreground">
         {label}
+      </div>
+    </div>
+  );
+}
+
+function DispenseCard({
+  icon: Icon,
+  label,
+  value,
+  hint,
+  accent = false,
+  warn = false,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  hint: string;
+  accent?: boolean;
+  warn?: boolean;
+}) {
+  const tone = warn ? "text-amber-500" : accent ? "text-primary" : "text-foreground";
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3 backdrop-blur-sm">
+      <div
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+          warn ? "bg-amber-500/10" : "bg-primary/10"
+        } ${tone}`}
+      >
+        <Icon className="h-5 w-5" />
+      </div>
+      <div className="min-w-0">
+        <p className="terminal text-[9px] uppercase tracking-[0.25em] text-muted-foreground">
+          {label}
+        </p>
+        <p className={`font-display text-lg font-bold leading-tight ${tone}`}>
+          {value}
+        </p>
+        <p className="truncate text-[11px] text-muted-foreground">{hint}</p>
       </div>
     </div>
   );

@@ -4,27 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 type DayStatus = "taken" | "missed" | "today" | "future" | null;
-
-// Mock pattern — wire to real dose_events later
-function mockStatus(
-  day: number,
-  todayDay: number,
-  isCurrentMonth: boolean,
-  isPastMonth: boolean,
-): DayStatus {
-  // Months entirely in the past — every day is a recorded past day
-  if (isPastMonth) return day === 9 ? "missed" : "taken";
-  // Months entirely in the future
-  if (!isCurrentMonth) return "future";
-  // Current month
-  if (day === todayDay) return "today";
-  if (day > todayDay) return "future";
-  if (day === 9) return "missed";
-  return "taken";
-}
 
 const DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
@@ -41,6 +24,46 @@ export function AdherenceCalendar({ patientId }: { patientId?: string }) {
 
   // ── Appointments, keyed by "YYYY-M-D" so we can stamp them onto days ──
   const [apptsByDay, setApptsByDay] = useState<Record<string, ApptMark[]>>({});
+
+  // ── Real adherence per day-of-month for the visible month (no mock data, so
+  // a brand-new patient correctly shows an empty calendar). ──
+  const [statusByDay, setStatusByDay] = useState<Record<number, "taken" | "missed">>({});
+
+  const loadAdherence = useCallback(async () => {
+    if (!patientId) {
+      setStatusByDay({});
+      return;
+    }
+    const year = cursor.getFullYear();
+    const month = cursor.getMonth();
+    const start = new Date(year, month, 1).toISOString();
+    const end = new Date(year, month + 1, 1).toISOString();
+    const supabase = createClient();
+    const { data } = await supabase
+      .from("dose_events")
+      .select("event, occurred_at, scheduled_for")
+      .eq("patient_id", patientId)
+      .gte("occurred_at", start)
+      .lt("occurred_at", end);
+
+    const map: Record<number, "taken" | "missed"> = {};
+    for (const e of data ?? []) {
+      const ts = e.occurred_at ?? e.scheduled_for;
+      if (!ts) continue;
+      const day = new Date(ts).getDate();
+      // A day with any missed/skipped dose is flagged; otherwise taken.
+      if (e.event === "missed" || e.event === "skipped") map[day] = "missed";
+      else if (e.event === "taken" && map[day] !== "missed") map[day] = "taken";
+    }
+    setStatusByDay(map);
+  }, [patientId, cursor]);
+
+  useEffect(() => {
+    loadAdherence();
+    // Keep the calendar live — refresh on a short interval.
+    const id = setInterval(loadAdherence, 15_000);
+    return () => clearInterval(id);
+  }, [loadAdherence]);
 
   const loadAppts = useCallback(async () => {
     const qs = patientId ? `?patientId=${patientId}` : "";
@@ -150,9 +173,16 @@ export function AdherenceCalendar({ patientId }: { patientId?: string }) {
 
         <div className="grid grid-cols-7 gap-1.5">
           {weeks.flat().map((day, idx) => {
-            const status = day
-              ? mockStatus(day, todayDay, isCurrentMonth, isPastMonth)
-              : null;
+            const isFuture =
+              (!isCurrentMonth && !isPastMonth) ||
+              (isCurrentMonth && day != null && day > todayDay);
+            const status: DayStatus = !day
+              ? null
+              : isCurrentMonth && day === todayDay
+                ? "today"
+                : isFuture
+                  ? "future"
+                  : statusByDay[day] ?? null;
             const appts = day
               ? apptsByDay[`${year}-${month}-${day}`] ?? []
               : [];

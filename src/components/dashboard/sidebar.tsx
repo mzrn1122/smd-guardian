@@ -9,14 +9,18 @@ import {
   Settings,
   LineChart,
   Activity,
+  Rss,
+  Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const nav = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard/feed", label: "Activity", icon: Rss },
+  { href: "/dashboard/ai", label: "AI Copilot", icon: Bot },
   { href: "/dashboard/medications", label: "Medications", icon: Pill },
   { href: "/dashboard/appointments", label: "Appointments", icon: Calendar },
-  { href: "/dashboard/insights", label: "Insights", icon: LineChart },
+  { href: "/dashboard/insights", label: "Intelligence", icon: LineChart },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 

@@ -21,3 +21,5 @@ backend-pico/app/__pycache__/
 # Logs
 *.log
 backend-pico/bridge.log
+
+.vercel

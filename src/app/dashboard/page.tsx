@@ -6,6 +6,7 @@ import { AdherenceCalendar } from "@/components/dashboard/adherence-calendar";
 import { UpcomingAppointments } from "@/components/dashboard/upcoming-appointments";
 import { CareTip } from "@/components/dashboard/care-tip";
 import { MicroLearning, type Concern } from "@/components/dashboard/micro-learning";
+import { RiskGauge } from "@/components/dashboard/risk-gauge";
 import { SectionHeading } from "@/components/dashboard/section-heading";
 import { WelcomeTour } from "@/components/dashboard/welcome-tour";
 import { LiveRefresh } from "@/components/dashboard/live-refresh";
@@ -287,7 +288,7 @@ export default async function DashboardPage() {
   return (
     <>
       <div className="space-y-6 animate-fade-up">
-        <LiveRefresh intervalMs={8_000} />
+        <LiveRefresh intervalMs={15_000} />
 
         {/* ── Orientation bar — read this first: who, when, and what (if
             anything) needs attention. Calm by design so the colored verdict
@@ -360,6 +361,12 @@ export default async function DashboardPage() {
               <SectionHeading title="Appointments" />
               <UpcomingAppointments patientId={patient?.id} />
             </section>
+            {patient && (
+              <section className="space-y-3">
+                <SectionHeading title="Predictive Risk" hint="ML · next dose" />
+                <RiskGauge patientId={patient.id} />
+              </section>
+            )}
             <section className="space-y-3">
               <SectionHeading title="Care Guide" hint="tailored" />
               <MicroLearning condition={patientCondition} concern={concern} />

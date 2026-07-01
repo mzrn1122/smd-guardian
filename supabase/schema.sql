@@ -80,7 +80,7 @@ create table if not exists public.medications (
   dosage text,
   frequency text check (frequency in ('daily','twice_daily','weekly','as_needed')),
   times text[] default '{}',
-  slot_number int check (slot_number between 1 and 7),
+  slot_number int check (slot_number between 1 and 31),
   instructions text,
   active boolean not null default true,
   start_date date not null default current_date,
@@ -137,7 +137,7 @@ create table if not exists public.inventory (
   id uuid primary key default uuid_generate_v4(),
   patient_id uuid unique not null references public.patients(id) on delete cascade,
   virtual_stock int not null default 60,
-  physical_slots int not null default 7,
+  physical_slots int not null default 31,
   refill_threshold int not null default 7,
   last_refilled timestamptz,
   updated_at timestamptz not null default now()

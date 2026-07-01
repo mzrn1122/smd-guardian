@@ -25,6 +25,16 @@ export interface PatientContext {
   medications: { name: string; times: string[] }[];
 }
 
+/** Local (MYT) calendar date "YYYY-MM-DD" for an ISO timestamp. */
+function klDateStr(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: KL,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
+
 function hourWeekend(iso: string): { hour: number; weekend: boolean } {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: KL,
@@ -118,6 +128,31 @@ export async function buildPatientContext(
     else break;
   }
 
+  // Per-day breakdown so the copilot can answer "yesterday", "on the 3rd", etc.
+  // The 30-day aggregates above can't do that — this gives it the daily detail.
+  const byDay = new Map<string, { taken: number; missed: number; skipped: number }>();
+  for (const e of events) {
+    const d = klDateStr(e.occurred_at ?? e.scheduled_for);
+    const rec = byDay.get(d) ?? { taken: 0, missed: 0, skipped: 0 };
+    if (e.event === "taken") rec.taken++;
+    else if (e.event === "missed") rec.missed++;
+    else if (e.event === "skipped") rec.skipped++;
+    byDay.set(d, rec);
+  }
+  const todayStr = klDateStr(new Date().toISOString());
+  const yesterdayStr = klDateStr(new Date(Date.now() - 86_400_000).toISOString());
+  const dailyLines: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    const ds = klDateStr(new Date(Date.now() - i * 86_400_000).toISOString());
+    const label = ds === todayStr ? "Today" : ds === yesterdayStr ? "Yesterday" : ds;
+    const rec = byDay.get(ds);
+    dailyLines.push(
+      rec
+        ? `${label} (${ds}): taken ${rec.taken}, missed ${rec.missed}, skipped ${rec.skipped}`
+        : `${label} (${ds}): no doses logged`,
+    );
+  }
+
   const takenEvents = events.filter((e) => e.event === "taken");
   const avgPunctualityMin = takenEvents.length
     ? Math.round(
@@ -174,6 +209,9 @@ export async function buildPatientContext(
       medications.map((m) => `${m.name} at ${m.times.join("/") || "n/a"}`).join("; ") ||
       "none"
     }`,
+    "",
+    "Recent daily breakdown (most recent first — use this for questions about specific days like 'yesterday'):",
+    dailyLines.join("\n"),
   ]
     .filter(Boolean)
     .join("\n");

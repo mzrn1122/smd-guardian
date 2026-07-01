@@ -45,6 +45,11 @@ export interface RiskResult {
 }
 
 const cache = new Map<string, CacheEntry>();
+// In-flight training promises, keyed by patient. The dashboard gauge and the
+// notifications route can both ask for a prediction at once; without this they
+// would each kick off a training run and race on TF.js's global variable
+// registry. Sharing one promise means a patient trains at most once at a time.
+const training = new Map<string, Promise<CacheEntry>>();
 
 let seedCache: SeedSample[] | null = null;
 function loadSeed(): SeedSample[] {
@@ -159,19 +164,29 @@ export async function predictNextDoseRisk(patientId: string): Promise<RiskResult
     events.length - entry.eventCount >= RETRAIN_NEW_EVENTS;
 
   if (stale) {
-    const real = extractFeatures(events);
-    const features = [...seed.map((s) => s.features), ...real.features];
-    const labels = [...seed.map((s) => s.label), ...real.labels];
-    const { model, accuracy } = await trainModel(features, labels);
-    entry?.model.dispose();
-    entry = {
-      model,
-      trainedAt: Date.now(),
-      eventCount: events.length,
-      accuracy,
-      samples: features.length,
-    };
-    cache.set(patientId, entry);
+    // Reuse an in-flight training run for this patient if one is already going.
+    let inFlight = training.get(patientId);
+    if (!inFlight) {
+      const prev = entry;
+      inFlight = (async () => {
+        const real = extractFeatures(events);
+        const features = [...seed.map((s) => s.features), ...real.features];
+        const labels = [...seed.map((s) => s.label), ...real.labels];
+        const { model, accuracy } = await trainModel(features, labels);
+        prev?.model.dispose();
+        const fresh: CacheEntry = {
+          model,
+          trainedAt: Date.now(),
+          eventCount: events.length,
+          accuracy,
+          samples: features.length,
+        };
+        cache.set(patientId, fresh);
+        return fresh;
+      })().finally(() => training.delete(patientId));
+      training.set(patientId, inFlight);
+    }
+    entry = await inFlight;
   }
 
   const featureVec = predictFeatures(events, nextDose.hour, nextDose.day);

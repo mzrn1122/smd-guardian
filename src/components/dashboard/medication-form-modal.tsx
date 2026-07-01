@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TOTAL_SLOTS } from "@/models/medication";
 
 type Frequency = "daily" | "twice_daily" | "weekly" | "as_needed";
 
@@ -67,17 +68,40 @@ function FieldLabel({
 
 export function MedicationFormModal({
   initial,
+  takenSlots = [],
   onClose,
   onSaved,
 }: {
   initial?: MedicationDraft | null;
+  /** Slots already assigned to OTHER medications — cannot be re-selected. */
+  takenSlots?: number[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const isEdit = Boolean(initial?.id);
   const [mounted, setMounted] = useState(false);
-  const [form, setForm] = useState<MedicationDraft>(initial ?? EMPTY);
+  const [form, setForm] = useState<MedicationDraft>(() => {
+    if (initial) return initial;
+    // New med: pre-select the lowest FREE slot so the default is never a
+    // taken (disabled) one. null only if all slots are already assigned.
+    const taken = new Set(takenSlots);
+    let firstFree: number | null = null;
+    for (let n = 1; n <= TOTAL_SLOTS; n++) {
+      if (!taken.has(n)) {
+        firstFree = n;
+        break;
+      }
+    }
+    return { ...EMPTY, slot_number: firstFree };
+  });
   const [saving, setSaving] = useState(false);
+
+  // Slots taken by other meds; the one this med already owns stays selectable.
+  const takenSet = useMemo(() => new Set(takenSlots), [takenSlots]);
+  const usedCount =
+    takenSet.size +
+    (form.slot_number != null && !takenSet.has(form.slot_number) ? 1 : 0);
+  const freeSlots = TOTAL_SLOTS - usedCount;
 
   useEffect(() => {
     setMounted(true);
@@ -109,8 +133,28 @@ export function MedicationFormModal({
     setForm((p) => ({ ...p, times: p.times.filter((_, i) => i !== idx) }));
 
   const submit = async () => {
+    // Everything except Instructions (and End date) is required.
     if (!form.name.trim()) {
       toast.error("Medication name is required");
+      return;
+    }
+    if (!form.dosage.trim()) {
+      toast.error("Dosage is required");
+      return;
+    }
+    if (form.slot_number == null) {
+      toast.error("Please assign a dispenser slot");
+      return;
+    }
+    if (
+      form.frequency !== "as_needed" &&
+      form.times.filter((t) => t.trim()).length === 0
+    ) {
+      toast.error("Add at least one schedule time");
+      return;
+    }
+    if (!form.start_date) {
+      toast.error("Start date is required");
       return;
     }
     setSaving(true);
@@ -202,7 +246,9 @@ export function MedicationFormModal({
               />
             </div>
             <div className="space-y-2">
-              <FieldLabel icon={Hash}>Dosage</FieldLabel>
+              <FieldLabel icon={Hash} required>
+                Dosage
+              </FieldLabel>
               <Input
                 value={form.dosage}
                 onChange={(e) => update("dosage", e.target.value)}
@@ -213,7 +259,9 @@ export function MedicationFormModal({
 
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <FieldLabel icon={Repeat}>Frequency</FieldLabel>
+              <FieldLabel icon={Repeat} required>
+                Frequency
+              </FieldLabel>
               <select
                 value={form.frequency}
                 onChange={(e) =>
@@ -228,7 +276,14 @@ export function MedicationFormModal({
               </select>
             </div>
             <div className="space-y-2">
-              <FieldLabel icon={Hash}>Dispenser slot</FieldLabel>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel icon={Hash} required>
+                  Dispenser slot
+                </FieldLabel>
+                <span className="terminal text-[10px] uppercase tracking-wider text-primary">
+                  {freeSlots}/{TOTAL_SLOTS} free
+                </span>
+              </div>
               <select
                 value={form.slot_number ?? ""}
                 onChange={(e) =>
@@ -240,18 +295,24 @@ export function MedicationFormModal({
                 className="flex h-11 w-full rounded-lg border border-input bg-background/40 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="">No slot</option>
-                {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-                  <option key={n} value={n}>
-                    Slot {n}
-                  </option>
-                ))}
+                {Array.from({ length: TOTAL_SLOTS }, (_, i) => i + 1).map((n) => {
+                  const taken = takenSet.has(n);
+                  return (
+                    <option key={n} value={n} disabled={taken}>
+                      Slot {n}
+                      {taken ? " — in use" : ""}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
 
           {form.frequency !== "as_needed" && (
             <div className="space-y-2">
-              <FieldLabel icon={Clock}>Schedule times</FieldLabel>
+              <FieldLabel icon={Clock} required>
+                Schedule times
+              </FieldLabel>
               <div className="flex flex-wrap gap-2">
                 {form.times.map((t, i) => (
                   <div
@@ -299,7 +360,9 @@ export function MedicationFormModal({
 
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <FieldLabel icon={CalendarRange}>Start date</FieldLabel>
+              <FieldLabel icon={CalendarRange} required>
+                Start date
+              </FieldLabel>
               <Input
                 type="date"
                 value={form.start_date}

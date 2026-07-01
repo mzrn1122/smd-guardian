@@ -12,6 +12,17 @@ export interface TrainResult {
   accuracy: number;
 }
 
+// TF.js registers every layer variable in ONE global registry (keyed by name).
+// We (re)train repeatedly and can train concurrently, so the auto-generated
+// names (dense_Dense1/2…) collide → "Variable with name … already registered".
+// A process-unique suffix on every layer + model name guarantees no collision,
+// even across Next.js hot-reloads (which reset this counter but not TF's engine).
+let __modelUid = 0;
+function uid(): string {
+  __modelUid += 1;
+  return `${Date.now().toString(36)}_${__modelUid}`;
+}
+
 export async function trainModel(
   features: number[][],
   labels: number[],
@@ -23,14 +34,25 @@ export async function trainModel(
   const xs = tf.tensor2d(features);
   const ys = tf.tensor2d(labels.map((l) => [l]));
 
-  const model = tf.sequential();
-  model.add(tf.layers.dense({ inputShape: [8], units: 16, activation: "relu" }));
-  model.add(tf.layers.dropout({ rate: 0.2 }));
-  model.add(tf.layers.dense({ units: 8, activation: "relu" }));
-  model.add(tf.layers.dense({ units: 1, activation: "sigmoid" }));
+  const tag = uid();
+  const model = tf.sequential({ name: `adherence_${tag}` });
+  model.add(
+    tf.layers.dense({
+      inputShape: [8],
+      units: 16,
+      activation: "relu",
+      name: `d1_${tag}`,
+    }),
+  );
+  model.add(tf.layers.dropout({ rate: 0.2, name: `drop_${tag}` }));
+  model.add(tf.layers.dense({ units: 8, activation: "relu", name: `d2_${tag}` }));
+  model.add(
+    tf.layers.dense({ units: 1, activation: "sigmoid", name: `out_${tag}` }),
+  );
 
+  const optimizer = tf.train.adam();
   model.compile({
-    optimizer: tf.train.adam(),
+    optimizer,
     loss: "binaryCrossentropy",
     metrics: ["accuracy"],
   });
@@ -61,6 +83,7 @@ export async function trainModel(
 
   xs.dispose();
   ys.dispose();
+  optimizer.dispose(); // Adam allocates its own variables; free them too.
   return { model, accuracy: Number(last) };
 }
 

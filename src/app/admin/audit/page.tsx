@@ -5,6 +5,11 @@ export const dynamic = "force-dynamic";
 
 const actionLabel: Record<string, string> = {
   resolve_error: "Resolved hardware error",
+  register_device: "Registered new device",
+  maintenance_on: "Flagged for maintenance",
+  maintenance_off: "Returned to service",
+  decommission_device: "Decommissioned device",
+  run_triage: "Ran AI fleet triage",
 };
 
 export default async function AdminAuditPage() {

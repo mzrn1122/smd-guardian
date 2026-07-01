@@ -6,6 +6,10 @@ import {
   batteryTone,
   isStale,
 } from "@/components/admin/fleet-ui";
+import {
+  RegisterDeviceForm,
+  DeviceRowActions,
+} from "@/components/admin/device-controls";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -22,11 +26,14 @@ export default async function AdminDevicesPage() {
 
   return (
     <div className="space-y-6 animate-fade-up">
-      <div>
-        <h1 className="font-display text-3xl font-bold text-amber-500">Devices</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Every registered dispenser, keyed by device ID. No patient is linked here.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-bold text-amber-500">Devices</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Every registered dispenser, keyed by device ID. No patient is linked here.
+          </p>
+        </div>
+        <RegisterDeviceForm />
       </div>
 
       <div className="surface rounded-xl overflow-hidden">
@@ -47,6 +54,7 @@ export default async function AdminDevicesPage() {
                   <th className="px-4 py-3 font-medium">Uptime</th>
                   <th className="px-4 py-3 font-medium">Last Heartbeat</th>
                   <th className="px-4 py-3 font-medium text-right">Errors</th>
+                  <th className="px-4 py-3 font-medium text-right">Manage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -57,7 +65,14 @@ export default async function AdminDevicesPage() {
                     <tr key={d.device_id} className="hover:bg-muted/30 transition-colors">
                       <td className="px-5 py-3 terminal font-medium">{d.device_id}</td>
                       <td className="px-4 py-3">
-                        <StatusPill live={live} />
+                        <div className="flex items-center gap-2">
+                          <StatusPill live={live} />
+                          {d.maintenance && (
+                            <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/5 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                              maintenance
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 terminal text-muted-foreground">
                         {d.firmware_version ?? "—"}
@@ -80,6 +95,12 @@ export default async function AdminDevicesPage() {
                         ) : (
                           <span className="text-muted-foreground">0</span>
                         )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <DeviceRowActions
+                          deviceId={d.device_id}
+                          maintenance={d.maintenance}
+                        />
                       </td>
                     </tr>
                   );

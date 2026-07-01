@@ -5,7 +5,10 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Radar,
   Cpu,
+  TrendingUp,
+  Sparkles,
   AlertTriangle,
+  Wrench,
   ScrollText,
   ShieldCheck,
   LogOut,
@@ -16,7 +19,10 @@ import { cn } from "@/lib/utils";
 const nav = [
   { href: "/admin", label: "Fleet Overview", icon: Radar },
   { href: "/admin/devices", label: "Devices", icon: Cpu },
+  { href: "/admin/trends", label: "Fleet Trends", icon: TrendingUp },
+  { href: "/admin/triage", label: "AI Triage", icon: Sparkles },
   { href: "/admin/errors", label: "Hardware Errors", icon: AlertTriangle },
+  { href: "/admin/dispatch", label: "Technician Dispatch", icon: Wrench },
   { href: "/admin/audit", label: "Audit Log", icon: ScrollText },
 ];
 

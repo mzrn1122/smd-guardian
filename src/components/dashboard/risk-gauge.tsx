@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, TrendingUp, Database } from "lucide-react";
+import { AlertTriangle, TrendingUp, Database, CalendarClock, ServerCrash } from "lucide-react";
 
 interface Prediction {
   medication: string | null;
@@ -11,6 +11,7 @@ interface Prediction {
   model_accuracy: number | null;
   training_samples: number;
   error?: string;
+  message?: string;
 }
 
 function riskLabel(r: number): { t: string; c: string } {
@@ -33,13 +34,29 @@ export function RiskGauge({ patientId }: { patientId: string }) {
   useEffect(() => {
     let active = true;
     fetch(`/api/ml/predict?patient_id=${patientId}`)
-      .then((r) => r.json())
-      .then((j: Prediction) => {
+      .then(async (r) => {
+        const j = (await r
+          .json()
+          .catch(() => ({ error: "bad_response" }))) as Prediction;
         if (!active) return;
-        if (j.error) setErr(j.error);
-        else setData(j);
+        // A real engine fault (bad HTTP status or an `error` field) is distinct
+        // from a valid "no schedule to predict" response (200 with miss_risk=null).
+        if (!r.ok || j.error) {
+          setErr(
+            j.message ??
+              "The risk engine is unreachable — check the server and Supabase env keys.",
+          );
+        } else {
+          setData(j);
+        }
       })
-      .catch(() => active && setErr("Prediction unavailable"))
+      .catch(
+        () =>
+          active &&
+          setErr(
+            "The risk engine is unreachable — check the server and Supabase env keys.",
+          ),
+      )
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
@@ -62,10 +79,43 @@ export function RiskGauge({ patientId }: { patientId: string }) {
     );
   }
 
-  if (err || !data || data.miss_risk == null) {
+  // Engine fault — server/env problem. Amber, actionable.
+  if (err) {
     return (
-      <div className="surface hud-frame rounded-2xl p-6 text-sm text-muted-foreground">
-        {err ?? "No upcoming dose to predict yet."}
+      <div className="surface hud-frame rounded-2xl border-amber-500/30 p-6">
+        <div className="flex items-start gap-3">
+          <ServerCrash className="h-5 w-5 shrink-0 text-amber-500" />
+          <div>
+            <p className="font-display text-sm font-semibold text-amber-500">
+              Risk engine unavailable
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{err}</p>
+            <p className="terminal mt-2 text-[11px] text-muted-foreground/70">
+              This is a service/config issue — not the dispenser. The engine runs
+              in the cloud and does not require the device to be powered on.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Valid response, but nothing to score yet — no active med with a schedule.
+  if (!data || data.miss_risk == null) {
+    return (
+      <div className="surface hud-frame rounded-2xl p-6">
+        <div className="flex items-start gap-3">
+          <CalendarClock className="h-5 w-5 shrink-0 text-primary" />
+          <div>
+            <p className="font-display text-sm font-semibold text-foreground">
+              No upcoming dose to predict
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Add an active medication with a scheduled time, and the engine will
+              score its miss-risk here.
+            </p>
+          </div>
+        </div>
       </div>
     );
   }

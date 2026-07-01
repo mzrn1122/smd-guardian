@@ -16,6 +16,7 @@ export type DeviceStatus = "online" | "offline" | "warning" | "error";
 export type FleetDevice = {
   device_id: string;
   status: DeviceStatus;
+  maintenance: boolean;
   rssi: number | null;
   battery: number | null;
   firmware_version: string | null;

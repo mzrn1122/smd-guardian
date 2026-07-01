@@ -22,6 +22,7 @@ import {
   MedicationFormModal,
   type MedicationDraft,
 } from "@/components/dashboard/medication-form-modal";
+import { TOTAL_SLOTS } from "@/models/medication";
 
 interface Medication {
   id: string;
@@ -61,8 +62,11 @@ export default function MedicationsPage() {
   const [editing, setEditing] = useState<MedicationDraft | null>(null);
   const [stock, setStock] = useState<number | null>(null);
 
-  // Virtual stock for the refill estimate (read straight from Supabase — the
-  // dashboard computes the same figure server-side).
+  // Remaining doses for the refill estimate. Preference order:
+  //   1. inventory.virtual_stock              (the maintained figure)
+  //   2. latest dose_event.remaining_stock    (the device's physical count = 31 - slot)
+  //   3. null → the render falls back to a full TOTAL_SLOTS (31) tray.
+  const [stockEstimated, setStockEstimated] = useState(false);
   useEffect(() => {
     (async () => {
       const supabase = createClient();
@@ -82,8 +86,23 @@ export default function MedicationsPage() {
         .from("inventory")
         .select("virtual_stock")
         .eq("patient_id", patient.id)
-        .single();
-      setStock(inv?.virtual_stock ?? null);
+        .maybeSingle();
+      if (inv?.virtual_stock != null) {
+        setStock(inv.virtual_stock);
+        setStockEstimated(false);
+        return;
+      }
+      // Fall back to the last physical count the dispenser reported.
+      const { data: lastDose } = await supabase
+        .from("dose_events")
+        .select("remaining_stock")
+        .eq("patient_id", patient.id)
+        .not("remaining_stock", "is", null)
+        .order("occurred_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      setStock(lastDose?.remaining_stock ?? null);
+      setStockEstimated(true);
     })();
   }, []);
 
@@ -140,6 +159,29 @@ export default function MedicationsPage() {
 
   const activeCount = meds.filter((m) => m.active).length;
 
+  // Slots already assigned across the fleet → drives the "free" counter and the
+  // duplicate-selection guard in the form. Decreases as each slot is claimed.
+  const usedSlots = useMemo(
+    () =>
+      new Set(
+        meds
+          .map((m) => m.slot_number)
+          .filter((s): s is number => s != null),
+      ),
+    [meds],
+  );
+  const freeSlots = TOTAL_SLOTS - usedSlots.size;
+
+  // Slots unavailable to the med currently in the form: every assigned slot
+  // EXCEPT the one this med already owns (so editing keeps its own slot).
+  const takenSlots = useMemo(
+    () =>
+      meds
+        .filter((m) => m.slot_number != null && m.id !== editing?.id)
+        .map((m) => m.slot_number as number),
+    [meds, editing],
+  );
+
   // Which active dose comes next, across every medication.
   const nextDose = useMemo(() => {
     let best: { medId: string; time: string; mins: number } | null = null;
@@ -167,8 +209,12 @@ export default function MedicationsPage() {
         .reduce((sum, m) => sum + (m.times?.length ?? 0), 0),
     [meds],
   );
+  // If we have no maintained/reported stock, assume a freshly loaded full tray
+  // (TOTAL_SLOTS compartments, one dose each). Days left = remaining ÷ per-day.
+  const effectiveStock = stock ?? TOTAL_SLOTS;
+  const stockIsEstimate = stock == null || stockEstimated;
   const refillDays =
-    stock != null && dailyDoses > 0 ? Math.floor(stock / dailyDoses) : null;
+    dailyDoses > 0 ? Math.floor(effectiveStock / dailyDoses) : null;
 
   const nextLabel =
     nextDose == null
@@ -202,12 +248,15 @@ export default function MedicationsPage() {
         </div>
 
         {/* Telemetry tiles */}
-        <div className="relative mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="relative mt-7 grid grid-cols-2 gap-3 sm:grid-cols-5">
           <HudStat label="Total Meds">
             <StatCounter value={meds.length} pad={2} />
           </HudStat>
           <HudStat label="Active">
             <StatCounter value={activeCount} pad={2} />
+          </HudStat>
+          <HudStat label={`Slots Free / ${TOTAL_SLOTS}`}>
+            <StatCounter value={freeSlots} pad={2} />
           </HudStat>
           <HudStat label="Next Dose" mono={false}>
             <span className="text-primary glow-text">
@@ -248,11 +297,13 @@ export default function MedicationsPage() {
           <DispenseCard
             icon={Package}
             label="Refill In"
-            value={stock != null ? `${stock} doses` : "—"}
+            value={`${effectiveStock} doses`}
             hint={
               refillDays != null
-                ? `≈ ${refillDays} day${refillDays === 1 ? "" : "s"} left`
-                : "Stock unavailable"
+                ? `≈ ${refillDays} day${refillDays === 1 ? "" : "s"} left${
+                    stockIsEstimate ? " · est." : ""
+                  }`
+                : "Add a schedule to estimate"
             }
             warn={refillDays != null && refillDays <= 3}
           />
@@ -402,6 +453,7 @@ export default function MedicationsPage() {
       {modalOpen && (
         <MedicationFormModal
           initial={editing}
+          takenSlots={takenSlots}
           onClose={() => setModalOpen(false)}
           onSaved={load}
         />

@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const FrequencyType = z.enum(["daily", "twice_daily", "weekly", "as_needed"]);
 
+/** Physical dispenser compartments — must match CAROUSEL_CAPACITY in the Pico firmware. */
+export const TOTAL_SLOTS = 31;
+
 export const MedicationSchema = z.object({
   id: z.string().uuid().optional(),
   patient_id: z.string().uuid(),
@@ -9,7 +12,7 @@ export const MedicationSchema = z.object({
   dosage: z.string().max(60),
   frequency: FrequencyType,
   times: z.array(z.string()).default([]),
-  slot_number: z.number().int().min(1).max(7).nullable(),
+  slot_number: z.number().int().min(1).max(TOTAL_SLOTS).nullable(),
   instructions: z.string().max(500).optional(),
   active: z.boolean().default(true),
   start_date: z.string(),

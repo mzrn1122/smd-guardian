@@ -31,7 +31,7 @@ export const InventorySchema = z.object({
   id: z.string().uuid().optional(),
   patient_id: z.string().uuid(),
   virtual_stock: z.number().int().min(0),
-  physical_slots: z.number().int().min(0).max(7),
+  physical_slots: z.number().int().min(0).max(31),
   refill_threshold: z.number().int().default(7),
   last_refilled: z.string().nullable(),
   updated_at: z.string().optional(),

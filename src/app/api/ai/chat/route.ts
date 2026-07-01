@@ -5,8 +5,7 @@ import { buildPatientContext } from "@/lib/ai/patient-context";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Override with GEMINI_MODEL in .env.local if your free-tier quota differs by
-// model (e.g. "gemini-1.5-flash-8b", "gemini-2.0-flash-lite", "gemini-2.0-flash").
+// Set GEMINI_MODEL to override the default model per environment.
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 
 interface ChatTurn {

@@ -1,5 +1,5 @@
 /**
- * Adherence model evaluation — credibility metrics for the exhibition.
+ * Adherence model evaluation.
  *
  * Run:  npx tsx scripts/eval-model.ts
  *

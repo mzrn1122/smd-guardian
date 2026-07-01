@@ -1,207 +1,128 @@
-# SMD Guardian — System Architecture
+# Architecture — SMD Guardian
 
-Smart Medicine Dispenser (SMD) Guardian is a standalone IoT medical device: an
-autonomous pill dispenser that decides *when* to dispense from a cloud schedule,
-verifies the patient with multiple sensors, and reports every dose to a web
-dashboard — with **no laptop in the loop**.
+Smart Medicine Dispenser: a caregiver web app + a Raspberry Pi Pico 2 W
+dispenser that performs multi-layer verified medication adherence, with a
+predictive risk engine and an admin fleet console.
 
-This document describes the system **from the lowest layer (physical hardware)
-up to the highest (the deployed dashboard the caregiver opens on a phone).**
+## Stack
 
----
+| Tier | Technology |
+| --- | --- |
+| Web app | Next.js 15 (App Router), React 19, TypeScript (strict), Tailwind, shadcn/Radix — deployed on Vercel |
+| Data + auth | Supabase (Postgres, Auth, Row-Level Security, Realtime) |
+| Device bridge | Python MQTT ↔ Supabase worker (paho-mqtt + supabase), on an always-on host |
+| Broker | HiveMQ Cloud (MQTT over TLS, port 8883) |
+| Firmware | MicroPython on Raspberry Pi Pico 2 W (RP2350) |
+| ML | TensorFlow.js adherence-risk model (served in-process by the API) |
+| AI | Google Gemini (copilot, doctor report, fleet triage) |
 
-## Layered overview (bottom → top)
+## System overview
 
 ```
- L7  User          📱 Caregiver / nurse, on a smartphone browser
- L6  Presentation  Next.js dashboard            ── deployed on Vercel
- L5  Data          Supabase (PostgreSQL + API)  ── managed cloud
- L4  Integration   MQTT⇄Supabase bridge worker  ── deployed on Railway
- L3  Messaging     HiveMQ Cloud (MQTT broker)   ── managed cloud
- L2  Transport     Wi-Fi + MQTT over TLS (8883)
- L1  Firmware      MicroPython main.py on the Pico (autonomous logic)
- L0  Hardware      Pico 2 W + sensors + actuators (the physical dispenser)
+   Pico 2 W (MicroPython)                 HiveMQ Cloud                Supabase
+ ┌───────────────────────┐   MQTT/TLS   ┌──────────────┐          ┌────────────────┐
+ │ HuskyLens face ID      │ ───────────▶ │  smd/<id>/*  │          │ Postgres + RLS │
+ │ HX711 load cell        │  heartbeat   │  topic tree  │◀────────▶│ Auth + Realtime│
+ │ 31-slot carousel       │  dose/error  └──────┬───────┘  bridge  └───────┬────────┘
+ │ IR drop, RTC, buzzer   │  status             │  worker           ▲       │
+ └───────────────────────┘  ◀── schedule ───────┘                  │       │
+        ▲  retained schedule + cmd                                 │       │
+        │                                                          │       ▼
+        │                                    ┌─────────────────────┴──────────────┐
+        └──────── medication schedule ◀──────│  Next.js on Vercel                  │
+                                             │  Caregiver dashboard + Admin console │
+                                             │  ML risk API · Gemini AI routes      │
+                                             └──────────────────────────────────────┘
 ```
 
-Rule of thumb to remember:
-> **The device speaks MQTT at the edge; the cloud speaks HTTPS to the database.**
+- **Device → cloud:** the Pico publishes `heartbeat`, `dose`, `error`, and
+  `status` (with an MQTT Last-Will for offline) to `smd/<device_id>/<channel>`.
+- **Bridge worker** (`backend-pico/app/`) subscribes with wildcards
+  (`smd/+/dose`, …), writes each event to Supabase, and publishes each device's
+  medication schedule back down as a **retained** message so a Pico gets its
+  schedule the instant it reconnects.
+- **Web app** reads/writes Supabase directly (SSR auth) and never talks to the
+  broker; the bridge is the only MQTT client on the server side.
 
----
+## Web app — layered (MVC-style) structure
 
-## L0 — Physical hardware (lowest layer)
-
-The dispenser is built around a **Raspberry Pi Pico 2 W** microcontroller.
-
-| Component | Pins | Role |
-|---|---|---|
-| HuskyLens AI camera | I2C1 (GP6/7) | Face recognition (auth) + object tracking (cup motion) |
-| 28BYJ-48 stepper | GP10–13 | Drives the **31-compartment carousel**, one slot per dose |
-| HX711 load cell | GP16/17 | Weighs the cup — detects lift and return |
-| IR sensor | GP15 | Confirms a pill physically dropped |
-| Ultrasonic | GP2/3 | Detects the patient approaching |
-| 20×4 LCD | I2C0 (GP4/5) | Status / instructions |
-| Buzzer | GP18 | Alerts |
-| DS3231 RTC | SoftI2C (GP0/1) | Battery-backed clock — correct time even offline |
-
-Power is plain 5V (USB charger / power bank). On power-up the device runs on its
-own — see L1.
-
----
-
-## L1 — Firmware logic (MicroPython on the Pico)
-
-File: `backend-pico/firmware/main.py`
-
-**Why it's standalone:** MicroPython automatically runs the file named `main.py`
-on every power-up. Because the program lives in the Pico's flash, the device
-needs no computer — unplug from Thonny, apply 5V, and it boots and runs.
-
-What the firmware does:
-- **Boot & time** — seeds the clock from the DS3231 instantly, then refines via
-  NTP when Wi-Fi is up (and writes the accurate time back to the DS3231).
-- **Autonomous scheduling** — every second it compares the current time against
-  the medication schedule and decides, by itself, when a dose is due.
-- **Dose verification state machine** (`attempt_dose`): approach → face auth →
-  dispense → IR pill-drop → cup lift → hand-to-mouth motion → cup return.
-- **Reporting** — publishes the result (taken / missed / skipped) plus heartbeat
-  and error telemetry.
-
-The brain is **on the device**. The cloud only supplies the schedule and stores
-the results — so the dispenser keeps working even if the network blips.
-
----
-
-## L2 — Transport (Wi-Fi + MQTT over TLS)
-
-The Pico joins Wi-Fi, then opens a **persistent MQTT connection** to the broker
-over **TLS on port 8883**, authenticated with a username/password.
-
-It uses a per-device topic tree (`smd/<DEVICE_ID>/…`, e.g. `SMD-PICO-001`):
-
-| Direction | Topic | Payload |
-|---|---|---|
-| device → cloud | `smd/<id>/heartbeat` | RSSI, battery, uptime, firmware |
-| device → cloud | `smd/<id>/dose` | dose result + verification flags |
-| device → cloud | `smd/<id>/error` | hardware fault reports |
-| device → cloud | `smd/<id>/status` | `online` / `offline` (Last-Will) |
-| cloud → device | `smd/<id>/schedule` | meds + times (**retained**) |
-| cloud → device | `smd/<id>/cmd` | optional manual commands |
-
-Key MQTT features used:
-- **Retained schedule** — the device gets its schedule the instant it connects.
-- **Last-Will (LWT)** — if the device drops, the broker auto-marks it `offline`.
-- **Push, not poll** — schedule changes arrive in real time; no periodic HTTP.
-
----
-
-## L3 — Messaging (HiveMQ Cloud)
-
-A managed **MQTT broker** (HiveMQ Cloud, free tier, TLS-only). It does not store
-business data — it **relays** messages between the device and the bridge worker,
-holds the retained schedule, and tracks presence. Being always-on managed cloud,
-it removes any cold-start/latency problems.
-
----
-
-## L4 — Integration (MQTT ⇄ Supabase bridge worker)
-
-Folder: `backend-pico/app/` · Entry point: `python -m app.main`
-
-A small, long-lived **worker** (Python + `paho-mqtt`) that is the glue between
-the messaging layer and the database:
-
-- **Subscribes** to all `smd/+/heartbeat|dose|error|status` topics →
-  writes them into Supabase (devices, dose_events, inventory, hardware_errors).
-- **Publishes** the schedule: reads the patient's active medications from
-  Supabase and pushes them (retained) to `smd/<id>/schedule` on each heartbeat.
-
-**Deployment:** containerised (`Dockerfile`) and hosted on **Railway** with the
-service **Root Directory = `backend-pico`**. Config comes from environment
-variables (Supabase URL/key, MQTT host/credentials). It must stay always-on, so
-it runs as a worker, not a sleeping web service.
-
----
-
-## L5 — Data (Supabase)
-
-Managed PostgreSQL with an auto-generated API. Single source of truth. Main
-tables: `patients`, `devices`, `medications`, `dose_events`, `inventory`,
-`hardware_errors`, `appointments`. The bridge worker uses the **service-role**
-key (server-side only); the dashboard uses the public anon key with row-level
-security.
-
----
-
-## L6 — Presentation (Next.js dashboard)
-
-The caregiver-facing web app (Next.js / React). It reads and writes Supabase
-directly — set medications & times, link a device to a patient, and view dose
-history, adherence, device status, and hardware errors. **Deployed on Vercel.**
-
-It never talks to the device directly: it writes the schedule to Supabase, the
-worker pushes it to the Pico; the Pico's results flow back through the worker
-into Supabase, which the dashboard displays.
-
----
-
-## L7 — User (highest layer)
-
-A caregiver or nurse opens the Vercel URL in a **smartphone browser** — no app
-install, no laptop. This is the only human touch-point for configuration and
-monitoring.
-
----
-
-## End-to-end data flows
-
-**Setting a schedule (top → down):**
 ```
-Caregiver (phone) → Dashboard (Vercel) → Supabase
-   → Bridge worker (Railway) publishes retained schedule → HiveMQ → Pico
+route handler (thin)  →  controller (auth + validation)  →  service (data access)  →  model (Zod)
 ```
 
-**Dispensing & logging a dose (bottom → up):**
+| Layer | Folder | Responsibility |
+| --- | --- | --- |
+| Model | `src/models/` | Zod schemas + TypeScript types; runtime validation at every boundary |
+| View | `src/app/`, `src/components/` | App Router pages/layouts; components grouped by domain over a `ui/` primitives layer |
+| Controller | `src/controllers/` | Per-request orchestration: auth check → `safeParse` → call service |
+| Service | `src/services/` | Supabase queries and business logic |
+| Route entry | `src/app/api/*` | Thin handlers that delegate to controllers |
+| Cross-cutting | `src/lib/{ml,ai,supabase,auth,admin}` | ML, AI, Supabase clients, auth helpers, admin utilities |
+
+React Server Components read Supabase directly for fast first paint; all
+mutations go through the controller → service path.
+
+## Data flow — one dose
+
+1. A dose comes due. The Pico authenticates the patient (HuskyLens face ID),
+   dispenses one compartment, and confirms the pill dropped (IR beam-break or a
+   load-cell mass bump).
+2. It confirms consumption: the cup is **lifted** (weight drop ≥ threshold) and
+   **returned** (weight recovers), with the drink motion recorded as a bonus
+   signal when the camera sees it.
+3. The Pico publishes a `dose` event (`taken` / `missed` / `skipped`, with the
+   per-layer verification flags and a capped confidence).
+4. The bridge worker writes it to `dose_events` in Supabase.
+5. The caregiver dashboard reflects it within seconds (server components +
+   a transition-based live refresh), and the ML risk engine + calendar update.
+
+## Predict → prevent
+
+`src/lib/ml/` trains a per-patient TensorFlow.js classifier on eight temporal
+adherence features (time of day, weekday/weekend, taken/missed streaks,
+punctuality, 7-day adherence, doses today). `src/lib/ml/risk-service.ts` caches
+the model and scores the next dose's miss-risk; a high score drives a proactive
+caregiver alert. Model quality is measured on a held-out split via
+`scripts/eval-model.ts` (AUC + missed-class precision/recall vs a baseline).
+
+## AI layer (Gemini)
+
+- **Copilot** (`/api/ai/chat`) — grounded on a de-identified patient context
+  (`src/lib/ai/patient-context.ts`) that includes a 14-day per-day breakdown.
+- **Doctor report** (`/api/ai/report`) — structured summary for clinicians.
+- **Fleet triage** (`/api/admin/triage`) — a deterministic risk score routes
+  each flagged device to a specialist prompt over **hardware-only** telemetry.
+
+## Security & privacy
+
+- **Row-Level Security** on every table: a caregiver sees only their own
+  patients' data.
+- **Admin data-minimisation:** admins run the fleet/hardware console but have
+  **no access to patient medical data** — they read sanitised aggregates and
+  `SECURITY DEFINER` functions with no device→patient linkage.
+- The Supabase **service-role key** is used only server-side (API routes and the
+  bridge worker); the browser only ever uses the anon key under RLS.
+
+## Admin fleet console (`/admin`)
+
+Fleet overview, device controls, interactive trends (recharts), AI triage,
+hardware errors, **technician dispatch** (route the nearest responder to a
+fault), and an audit log of privileged actions.
+
+## Repository map
+
 ```
-Pico decides a dose is due → verifies (face/IR/load/motion) → publishes "dose"
-   → HiveMQ → Bridge worker (Railway) → Supabase → Dashboard shows it
+src/
+  app/            App Router pages + /api routes (thin handlers)
+  components/     UI, grouped by domain (dashboard, admin, auth, …) + ui/ primitives
+  controllers/    Request orchestration (auth → validate → service)
+  services/       Supabase data access
+  models/         Zod schemas + types
+  lib/            ml/ · ai/ · supabase/ · auth/ · admin/
+  data/           adherence-training.json (synthetic training set)
+supabase/         schema.sql (fresh install) + incremental migration-*.sql
+backend-pico/
+  app/            MQTT ↔ Supabase bridge worker
+  firmware/       MicroPython for the Pico 2 W
+scripts/          eval-model.ts + demo-data SQL + data generator
 ```
-
----
-
-## Protocol on each hop
-
-| Hop | Protocol |
-|---|---|
-| Pico ↔ HiveMQ | MQTT over TLS (8883) |
-| Bridge worker ↔ HiveMQ | MQTT over TLS (8883) |
-| Bridge worker ↔ Supabase | HTTPS (Supabase API) |
-| Dashboard ↔ Supabase | HTTPS |
-| Phone ↔ Dashboard | HTTPS (browser) |
-
----
-
-## Where each piece is deployed
-
-| Layer | Component | Hosted on |
-|---|---|---|
-| L0–L2 | Pico firmware | The physical device (flash) |
-| L3 | MQTT broker | HiveMQ Cloud |
-| L4 | Bridge worker | Railway (Docker worker) |
-| L5 | Database | Supabase |
-| L6 | Dashboard | Vercel |
-
----
-
-## What changed: HTTP → MQTT
-
-| | Previous (HTTP) | Current (MQTT) |
-|---|---|---|
-| Device ↔ cloud | Pico HTTP-POST polling every few seconds | Persistent MQTT connection (push) |
-| The bridge | FastAPI web server (Render) | MQTT worker (Railway) |
-| Schedule delivery | Device asks repeatedly | Cloud pushes instantly (retained) |
-| Offline detection | Wait for a missed request | Broker Last-Will, immediate |
-| Industry alignment | Custom REST | Standard IoT pub/sub (AWS IoT / Azure IoT Hub use MQTT) |
-
-The migration moved the device onto the **publish/subscribe** model real IoT
-fleets use: lower latency, real-time push, automatic presence — while keeping the
-device's autonomous "brain" exactly where it was.
